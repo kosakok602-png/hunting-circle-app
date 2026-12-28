@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-50';
+const VER = '12/28-51';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -286,7 +286,18 @@ function vAssign() {
     '<button class="btn p w" data-a="decide">' + (A.done ? '変更を決定する' : '決定する') + '</button></div>';
   return h;
 }
+// 設定は、内容ごとにまとめて表示する。見出しを押すと、その中身が開く
+const SET_G = [['acct', 'アカウント', '名前・メールアドレス・ログイン', ['ニックネーム', 'メールアドレス', '共有']], ['mem', 'メンバー・役職', '参加の申請・役職・代表の引き継ぎ', ['参加の申請', '役職', '代表を引き継ぐ', '試用のための切り替え']], ['season', '猟期', '期間・過去の記録', ['猟期', '過去の猟期の記録']], ['trap', '罠・地図', '罠の種類・位置情報', ['罠の種類', '位置情報']], ['app', 'アプリ', '要望の受け渡し・変更の履歴・版', []]];
 function vSet() {
+  let raw = vSet0(); raw = raw.slice(0, raw.lastIndexOf('</div>'));
+  const parts = raw.split(/(?=<h2[ >])/).slice(1), by = {}; SET_G.forEach((g) => { by[g[0]] = ''; });
+  const mail = typeof SY !== 'undefined' && SY.email ? SY.email : '';
+  parts.forEach((p) => { const t = (p.match(/<h2[^>]*>([^<]*)/) || [])[1] || '', g = SET_G.find((x) => x[3].some((k) => t.indexOf(k) === 0)) || SET_G[4]; by[g[0]] += p; if (t === 'ニックネーム') by.acct += '<h2>メールアドレス</h2><p class="sub" style="margin:0">' + (mail ? '<b style="color:#1A1A1A;font-size:15px;word-break:break-all">' + esc(mail) + '</b><br>' : '') + '本人確認用です。ほかの人には見えません。' + (API ? '変えるときは、下の「ログインし直す」から別のメールアドレスで登録します（別の人として扱われます）。' : '試用中は保存していません。') + '</p>'; });
+  by.app += '<h2>版</h2><p class="sub" style="margin:0">' + VER + '（新しい版は自動で入ります）</p>';
+  const wait = S.members.filter((m) => m.pending).length, open = ui.setg === undefined ? 'acct' : ui.setg;
+  return '<div class="pad"><h1>設定</h1><p class="sub">見出しを押すと、中身が開きます。</p>' + SET_G.map((g) => { const on = open === g[0]; return '<div class="sg' + (on ? ' on' : '') + '"><button class="sgh" data-a="setg" data-v="' + g[0] + '" aria-expanded="' + on + '"><span><b>' + g[1] + (g[0] === 'mem' && wait ? '<i>申請 ' + wait + '</i>' : '') + '</b><small>' + g[2] + '</small></span><span class="cv" aria-hidden="true">' + (on ? '－' : '＋') + '</span></button>' + (on ? '<div class="sgb">' + by[g[0]] + '</div>' : '') + '</div>'; }).join('') + '</div>';
+}
+function vSet0() {
   const rep = isRep(), lead = isLead(), others = actives().filter((m) => m.name !== S.me), waiting = S.members.filter((m) => m.pending);
   let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>設定</h1><button class="btn s" data-a="tab" data-v="home">‹ ホーム</button></div><h2>ニックネーム</h2>' + '<p class="sub" style="color:#B3261E;font-weight:800;font-size:15px">⚠ 実名は書かない</p><div class="row"><input class="inp" id="rename" maxlength="8" value="' + esc(S.me) + '" aria-label="ニックネーム"><button class="btn s" style="height:44px" data-a="rename">変更</button></div><p class="note">変更は1日1回までです。これまでの記録の名前も、新しい名前に変わります。</p>';
   if (canApprove()) h += '<h2>参加の申請</h2>' + (waiting.length ? waiting.map((m) => '<div class="row" style="min-height:52px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span><button class="btn p s" data-a="approve" data-n="' + esc(m.name) + '">許可</button><button class="btn s" data-a="reject" data-n="' + esc(m.name) + '">断る</button></div>').join('') : '<p class="sub">申請はありません</p>');
@@ -528,9 +539,9 @@ function render() {
   $('toastbox').innerHTML = ui.toast ? '<div class="toast" role="status">' + esc(ui.toast) + '</div>' : '';
   const meM = S.me && member(S.me); if (!S.me || !meM || meM.pending || (API && SY.status === 'out')) { view.innerHTML = API && SY.step === 'code' && !SY.token ? vCode() : !S.me ? vOnboard() : SY.status !== 'out' && (SY.status === 'pending' || (meM && meM.pending)) ? vPending() : vWait(); view.style.display = ''; $('mapbox').style.visibility = 'hidden'; $('mapui').innerHTML = ''; $('nav').style.display = 'none'; back(); return; }
   const V = { home: vHome, check: vCheck, join: vJoin, assign: vAssign, list: vLists, set: vSet };
-  const tabs = [['home', 'ホーム'], ['map', '地図'], ['check', '見回り'], ['join', '参加'], ['list', 'リスト']];
-  const cur = ui.tab === 'assign' ? 'join' : ui.tab === 'set' ? 'home' : ui.tab, isMap = ui.tab === 'map';
-  $('nav').style.display = ''; $('nav').innerHTML = tabs.map((t) => '<button class="' + (cur === t[0] ? 'on' : '') + '" data-a="tab" data-v="' + t[0] + '">' + t[1] + '</button>').join('');
+  const tabs = [['home', 'ホーム'], ['map', '地図'], ['check', '見回り'], ['join', '参加'], ['list', 'リスト'], ['set', '設定']];
+  const cur = ui.tab === 'assign' ? 'join' : ui.tab, isMap = ui.tab === 'map';
+  $('nav').style.display = ''; $('nav').innerHTML = tabs.map((t) => '<button class="' + (cur === t[0] ? 'on' : '') + '" data-a="tab" data-v="' + t[0] + '"' + (cur === t[0] ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + NAV_IC[t[0]] + '</svg><span>' + t[1] + '</span></button>').join('');
   $('sheetbox').innerHTML = ui.sheet ? '<div class="sheet">' + vSheet() + '</div>' : '';
   view.style.display = isMap ? 'none' : ''; $('mapbox').style.visibility = isMap ? 'visible' : 'hidden';
   if (isMap) {
@@ -544,6 +555,15 @@ function render() {
   view.querySelectorAll('[data-keep]').forEach((e) => { if (keep[e.id]) { e.scrollLeft = keep[e.id][0]; e.scrollTop = keep[e.id][1]; } else if (e.dataset.keep === 'r') e.scrollLeft = e.scrollWidth; });
   back();
 }
+// 下の帯の絵（線だけの簡単な絵）
+const NAV_IC = {
+  home: '<path d="M4 11l8-7 8 7v8.5a.5.5 0 0 1-.5.5H15v-6H9v6H4.5a.5.5 0 0 1-.5-.5z"/>',
+  map: '<path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/>',
+  check: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l3 3 5.5-6.5"/>',
+  join: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M16.5 14.6c2.6.2 4.5 2 4.5 4.6"/>',
+  list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.5" cy="6.5" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="17.5" r="1"/>',
+  set: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>',
+};
 // ---------- 操作 ----------
 const val = (id) => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
 function moveMember(name, gid) {
@@ -601,6 +621,7 @@ const act = {
     toast('消しました');
   },
   hunt() { ui.hunt = !ui.hunt; ui.toast = ''; if (ui.hunt && map && !map.getBounds().intersects([[34.83, 139.74], [35.51, 140.45]])) toast('狩猟マップは千葉県の南部だけ入っています'); },
+  setg(el) { ui.setg = ui.setg === el.dataset.v || (ui.setg === undefined && el.dataset.v === 'acct') ? '' : el.dataset.v; },
   howtap() { ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
   howhere() { if (here) return ui.place === 'trap' ? act.placehere() : ui.place.move ? act.movehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
   howfind() { ui.sheet = { k: 'find', pl: ui.sheet.pl, res: [] }; },
