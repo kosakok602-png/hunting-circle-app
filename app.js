@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-52';
+const VER = '12/28-53';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -256,7 +256,7 @@ function vJoin() {
   const allDays = () => { const a = [], e = new Date(S.season.end + 'T00:00:00'); for (let d = new Date(S.season.start + 'T00:00:00'), n = 0; d <= e && n < 200; d.setDate(d.getDate() + 1), n++) a.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); return a; };
   const days = ui.jall ? allDays() : [-1, 0, 1, 2, 3, 4, 5].map(D).filter(inSeason), me = member(S.me);
   const ms = [me].concat(actives().filter((m) => m !== me));
-  let h = '<div class="pad"><h1>参加表</h1><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="sub" style="margin:0">' + (ui.jall ? '猟期のすべての日（' + md(S.season.start) + '〜' + md(S.season.end) + '）' : '昨日から1週間') + '</span><button class="btn s" data-a="jall">' + (ui.jall ? '1週間の表示に戻す' : 'すべての期間を表示') + '</button></div><div class="sx"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
+  let h = '<div class="pad"><h1>参加表</h1><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="sub" style="margin:0">' + (ui.jall ? '猟期のすべての日（' + md(S.season.start) + '〜' + md(S.season.end) + '）' : '昨日から1週間') + '</span><button class="btn s" data-a="jall">' + (ui.jall ? '1週間の表示に戻す' : 'すべての期間を表示') + '</button></div><button class="btn s" style="margin-bottom:8px" data-a="jimp">スプレッドシートから読み込む</button><div class="sx"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
     ms.map((m) => '<th class="jh' + (m === me ? ' me' : '') + '">' + '<button class="jn" data-a="minfo" data-n="' + esc(m.name) + '">' + esc(m.name) + '</button></th>').join('') + '</tr>';
   days.forEach((d) => {
     const j = S.join[d] || {}, n = Object.keys(j).filter((k) => j[k] && member(k) && !member(k).pending).length;
@@ -474,6 +474,13 @@ function vSheet() {
       '<div style="border:1px solid #1A1A1A;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;flex:none"><b>罠として入れる</b>' + (own ? '<p class="note" style="margin:0">ファイルに罠場の名前がある地点（' + own + '件）は、その罠場に入ります。</p>' : '') + (s.pts.some((p) => p.kd === '目印') ? '<p class="note" style="margin:0">ファイルで「目印」となっている地点（' + s.pts.filter((p) => p.kd === '目印').length + '件）は、目印のまま入ります。</p>' : '') + '<select style="flex:none" class="inp" id="imparea" aria-label="入れる罠場"><option value="">罠場を選ぶ' + (own === s.pts.length ? '（選ばなくてもよい）' : '') + '</option>' + ars.map((a) => '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('') + '</select><input style="flex:none" class="inp" id="impareanew" maxlength="12" placeholder="または、新しい罠場の名前" aria-label="新しい罠場の名前"><select style="flex:none" class="inp" id="imptype" aria-label="罠の種類">' + S.types.map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select><button class="btn' + (tr ? ' p' : '') + '" data-a="impgo" data-v="trap">' + (s.pts.length - s.pts.filter((p) => p.kd === '目印').length) + '件を罠として入れる</button><p class="note" style="margin:0">罠の名前は「罠場-番号」で自動に付きます。ファイルの名前はメモに入ります。</p></div>' +
       '<div style="border:1px solid #1A1A1A;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:10px;flex:none"><b>目印として入れる</b><select style="flex:none" class="inp" id="impkind" aria-label="目印の種類">' + S.markDefs.map((d) => '<option value="' + d.id + '"' + (d.id === 'fork' ? ' selected' : '') + '>' + esc(d.label) + '</option>').join('') + '</select><button class="btn" data-a="impgo" data-v="mark">' + s.pts.length + '件を目印として入れる</button></div>';
   }
+  if (s.k === 'jimp') {
+    if (s.step !== 2) return hd('スプレッドシートから参加表を読み込む') + '<ol style="margin:0;padding-left:22px;font-size:15px;line-height:1.7"><li>スプレッドシートで、<b>日付の行と名前の列を含めて</b>表を選び、コピーする</li><li>下の欄に貼り付けて、「読み取る」を押す</li></ol><textarea class="inp" id="jtxt" style="flex:none;height:120px;padding:10px;font-size:14px" placeholder="ここに貼り付け" aria-label="コピーした表を貼り付ける"></textarea><div class="row wrap"><button class="btn" data-a="jread">読み取る</button><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">CSVファイルから<input type="file" id="jfile" accept=".csv,.tsv,.txt,text/csv,text/plain" style="display:none"></label></div><p class="note" style="margin:0">マスに ○ や ✓、文字が入っている日を「参加」として読みます。空・×・不参加は読みません。次の画面で、表の名前をアプリのニックネームに結び付けます。表の名前は保存しません。</p>';
+    const ms = actives(), tot = s.people.reduce((n, p) => n + p.dates.filter(inSeason).length, 0);
+    return hd('名前をニックネームに結び付ける') + '<p class="sub" style="margin-top:0">' + s.people.length + '人・日付 ' + s.days + '日分を読みました。表の名前ごとに、アプリのだれの参加かを選んでください。</p>' +
+      s.people.map((p, i) => { const hit = ms.find((m) => norm(m.name) === norm(p.name)), n = p.dates.filter(inSeason).length; return '<div class="row" style="flex:none;gap:8px"><span style="flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name) + ' <span style="color:#666;font-size:12px">' + n + '日</span></span><select class="inp" data-c="jmap" id="jm_' + i + '" style="flex:none;width:150px" aria-label="' + esc(p.name) + ' はだれか"><option value="">入れない</option>' + ms.map((m) => '<option' + (m === hit ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></div>'; }).join('') +
+      '<button class="btn p" style="flex:none" data-a="jgo">参加表に入れる</button><p class="note" style="margin:0">猟期の中の日だけ入ります（合わせて ' + tot + ' マス）。今ある参加の印は消しません。表の名前は、この画面を閉じると残りません。</p>';
+  }
   if (s.k === 'info') return hd(esc(s.t)) + '<p style="white-space:pre-line;font-size:15px;line-height:1.7;margin:0">' + esc(s.b) + '</p>';
   if (s.k === 'text') return hd('要望（長押しでコピー）') + '<textarea class="inp" style="height:200px;padding:10px" readonly>' + esc(s.t) + '</textarea>';
   if (s.k === 'lochelp') {
@@ -628,6 +635,14 @@ const act = {
   },
   hunt() { ui.hunt = !ui.hunt; ui.toast = ''; if (ui.hunt && map && !map.getBounds().intersects([[34.83, 139.74], [35.51, 140.45]])) toast('狩猟マップは千葉県の南部だけ入っています'); },
   setg(el) { ui.setg = ui.setg === el.dataset.v || (ui.setg === undefined && el.dataset.v === 'acct') ? '' : el.dataset.v; },
+  jimp() { ui.sheet = { k: 'jimp', step: 1 }; ui.toast = ''; },
+  jread() { joinRead(val('jtxt')); },
+  jgo() {
+    const k = ui.sheet; let cells = 0, ppl = 0;
+    k.people.forEach((p, i) => { const nick = val('jm_' + i); if (!nick || !member(nick)) return; let any = 0; p.dates.filter(inSeason).forEach((d) => { const j = S.join[d] = S.join[d] || {}; if (!j[nick]) { j[nick] = true; cells++; } any++; }); if (any) ppl++; });
+    if (!ppl) return fail('だれも選ばれていません。右の欄でニックネームを選んでください');
+    log('スプレッドシートから参加表を取り込み（' + ppl + '人・' + cells + 'マス）'); ui.sheet = null; ui.jall = true; toast('参加表に入れました：' + ppl + '人、新しく ' + cells + ' マス');
+  },
   howtap() { ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
   howhere() { if (here) return ui.place === 'trap' ? act.placehere() : ui.place.move ? act.movehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
   howfind() { ui.sheet = { k: 'find', pl: ui.sheet.pl, res: [] }; },
@@ -897,6 +912,26 @@ function csvParse(txt) {
   });
   return out;
 }
+// 参加表を、スプレッドシートからコピーした表（またはCSV）から読む。日付の並びと名前の並びを探し、印のあるマスを「参加」とみなす
+function joinGrid(txt) {
+  const rows = []; let row = [], cur = '', inq = false; const sep = txt.indexOf('\t') >= 0 ? '\t' : ','; txt = txt.replace(/^\ufeff/, '');
+  for (let i = 0; i < txt.length; i++) { const c = txt[i]; if (inq) { if (c === '"') { if (txt[i + 1] === '"') { cur += '"'; i++; } else inq = false; } else cur += c; } else if (c === '"') inq = true; else if (c === sep) { row.push(cur.trim()); cur = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(cur.trim()); cur = ''; rows.push(row); row = []; } else cur += c; }
+  row.push(cur.trim()); rows.push(row);
+  const ys = [+S.season.start.slice(0, 4), +S.season.end.slice(0, 4)], p2 = (n) => String(n).padStart(2, '0');
+  const dateOf = (v) => { v = String(v || '').normalize('NFKC'); let m = v.match(/(\d{4})\s*[\/\-年.]\s*(\d{1,2})\s*[\/\-月.]\s*(\d{1,2})/); if (m) return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]); m = v.match(/^\D{0,2}(\d{1,2})\s*[\/月.\-]\s*(\d{1,2})(?!\d)/); if (!m || +m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) return ''; const c = ys.map((y) => y + '-' + p2(m[1]) + '-' + p2(m[2])); return c.find(inSeason) || c[0]; };
+  const scan = (g) => { let best = { n: 0 }; g.slice(0, 8).forEach((r, ri) => { const ds = r.map(dateOf), n = ds.filter(Boolean).length; if (n > best.n) best = { n: n, ri: ri, ds: ds }; }); return best; };
+  const tr = (g) => { const w = Math.max.apply(null, g.map((r) => r.length)); return Array.from({ length: w }, (x, j) => g.map((r) => r[j] || '')); };
+  let g = rows, a = scan(g); const b = scan(tr(rows)); if (b.n > a.n) { g = tr(rows); a = b; }
+  if (!a.n) return { people: [], days: 0 };
+  const first = a.ds.findIndex(Boolean), body = g.slice(a.ri + 1), no = /^(×|✕|✖|x|ｘ|-|ー|―|–|不参加|欠席|欠|休み|休|0|false|no|いいえ|未定|\?|？)$/i;
+  let nc = 0, bestN = -1; for (let j = 0; j < Math.max(first, 1); j++) { const n = body.filter((r) => r[j] && !dateOf(r[j]) && !/^\d+$/.test(r[j])).length; if (n > bestN) { bestN = n; nc = j; } }
+  const people = []; body.forEach((r) => { const name = r[nc]; if (!name || /^(合計|計|人数|参加人数|備考|メモ)$/.test(name)) return; const dates = []; a.ds.forEach((d, j) => { if (d && j !== nc && r[j] && !no.test(r[j])) dates.push(d); }); const ex = people.find((p) => p.name === name); if (ex) dates.forEach((d) => { if (!ex.dates.includes(d)) ex.dates.push(d); }); else people.push({ name: name, dates: dates }); });
+  return { people: people, days: a.n };
+}
+function joinRead(txt) {
+  const g = joinGrid(String(txt || '')); if (!g.people.length) return fail('日付と名前の並びを見つけられませんでした。日付の行（例：12/28）と名前の列を含めてコピーしてください');
+  ui.sheet = { k: 'jimp', step: 2, people: g.people, days: g.days }; ui.toast = ''; render();
+}
 function gpxText(txt) {
   let g; try { g = /^\s*</.test(txt) ? gpxParse(txt) : { marks: csvParse(txt), routes: [] }; } catch (e) { g = { marks: [], routes: [] }; }
   const near = (a, b) => Math.abs(a.lat - b.lat) < 0.00005 && Math.abs(a.lon - b.lon) < 0.00005, thin = (pts) => { const st = Math.ceil(pts.length / 200); return pts.filter((p, i) => i % st === 0 || i === pts.length - 1).map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]); };
@@ -934,6 +969,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.c === 'role') { const m = member(t.dataset.n); m.role = t.value; log(m.name + ' の役職を「' + (t.value || 'なし') + '」に変更'); save(); render(); }
   if (t.id === 'adate' && t.value) { ui.adate = t.value; ui.sel = null; render(); }
   if (t.id === 'gpxin' && t.files && t.files[0]) gpxIn(t.files[0]);
+  if (t.id === 'jfile' && t.files && t.files[0]) { const r = new FileReader(); r.onload = () => joinRead(String(r.result)); r.readAsText(t.files[0]); }
   if (t.dataset.c === 'wide') { const d = S.markDefs.find((x) => x.id === t.dataset.id); if (d) { d.wide = t.checked; log('記号「' + d.label + '」を広い地図で' + (t.checked ? '表示する' : '表示しない') + 'に変更'); save(); render(); } }
   if (t.dataset.c === 'markkind') { const m = S.marks.find((x) => x.id === t.dataset.id); if (m) { m.kind = t.value; log('記号の種類を「' + markDef(m.kind).label + '」に変更'); save(); render(); } }
 });
