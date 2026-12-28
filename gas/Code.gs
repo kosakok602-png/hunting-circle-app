@@ -140,6 +140,22 @@ var API_ = {
     flush_(d); try { views_(d); } catch (err) { /* 表の書き直しに失敗しても、データは保存済み */ }
     return { ok: true, nick: nick };
   },
+  // Googleマップの短い共有リンクをたどって、場所（緯度・経度）を調べる。Googleのリンク以外は受け付けない。
+  resolve: function (q) {
+    var m = members_(), okTok = false, i, j;
+    for (i = 1; i < m.v.length && !okTok; i++) { var ts = toks_(m.v[i][3]); for (j = 0; j < ts.length; j++) if (q.token && ts[j][0] === String(q.token)) okTok = true; }
+    if (!okTok) return { err: 'auth' };
+    var G = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)\//, u = String(q.url || ''), body = '';
+    var find = function (t) { var x = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/[?&](?:q|query|ll|center)=(-?\d+\.\d+)(?:,|%2C)\+?(-?\d+\.\d+)/) || t.match(/\/(?:search|place)\/(-?\d+\.\d+),\+?(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); return x ? { lat: Number(x[1]), lon: Number(x[2]), url: u } : null; };
+    for (i = 0; i < 5; i++) {
+      if (!G.test(u)) return { err: 'Googleマップのリンクではありません' };
+      var hit = find(u); if (hit) return hit;
+      var r = UrlFetchApp.fetch(u, { followRedirects: false, muteHttpExceptions: true }), h = r.getHeaders(), loc = h.Location || h.location;
+      if (!loc) { body = r.getContentText().slice(0, 400000); break; }
+      u = String(loc);
+    }
+    return find(u) || find(body) || { url: u };
+  },
   // 送受信：ためてあった変更を受け取り、前回より後に変わったものを返す
   sync: function (q) {
     var m = members_(), nick = '', i;

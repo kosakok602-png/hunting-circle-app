@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-28';
+const VER = '12/28-29';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -302,7 +302,7 @@ function vSet() {
 function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
   const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? '道筋：タップで点を足す（' + ui.rpts.length + '点）' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
-  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">1点戻す</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
+  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl === 'trap' || (pl && pl.mark) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">1点戻す</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
     '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">駐車場<br>など</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
@@ -415,6 +415,12 @@ function vSheet() {
     return hd('駐車場・目印などを置く') + '<b style="font-size:14px">置くものを選ぶ（罠以外）</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div>' +
       '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>' +
       '<b style="font-size:14px">ジオグラフィカと連携（GPXファイル）</b><div class="row wrap"><button class="btn s" data-a="gpxout">罠・記号を書き出す</button><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">ファイルを読み込む<input type="file" id="gpxin" accept=".gpx,.kml,.xml,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml,application/xml,application/octet-stream" style="display:none"></label></div><p class="note" style="margin:0">書き出したファイルをジオグラフィカで開くと、罠や駐車場がマーカーとして入ります。読み込むと、ジオグラフィカのマーカーが「分岐・目印」として、トラックが道筋として入ります。</p>';
+  }
+  if (s.k === 'find') {
+    return hd('住所・リンクで場所を探す') + '<p class="note" style="margin:0">住所や施設名、Googleマップの共有リンク、座標（例：35.2075, 140.0325）のどれかを入れます。</p><div class="row"><input class="inp" id="findq" value="' + esc(s.q || '') + '" placeholder="住所 ／ Googleマップのリンク" aria-label="住所またはリンク"><button class="btn p" style="height:44px" data-a="findgo">探す</button></div>' +
+      (s.busy ? '<p class="note">探しています…</p>' : '') + (s.msg ? '<p class="note" style="color:#B3261E">' + esc(s.msg) + '</p>' : '') +
+      (s.res || []).map((r, i) => '<button class="item" data-a="findpick" data-i="' + i + '"><span class="box">›</span><span><span class="t">' + esc(r.title) + '</span><br><span class="m">' + r.lat.toFixed(5) + ', ' + r.lon.toFixed(5) + '</span></span></button>').join('') +
+      '<p class="note" style="margin:0">Googleマップでは、場所を長押し →「共有」→「コピー」でリンクを取れます。住所の検索には国土地理院の検索を使います。</p>';
   }
   if (s.k === 'newmark') {
     return hd(esc(markDef(s.kind).label) + 'を置く') + '<div class="row"><input class="inp" id="mnote" maxlength="20" placeholder="ひとこと（例：分岐を左、2台まで）" aria-label="ひとこと"></div><div class="row" style="justify-content:space-between"><span style="font-size:14px">色</span>' + swatches(ui.mcol, 'mcol') + '</div><p class="note"><b style="color:#B3261E">⚠ 実名は書かない</b></p><button class="btn p" data-a="savemark">この場所に置く</button>';
@@ -545,6 +551,22 @@ const act = {
   fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + (i.at ? ' ' + md(i.at) : '') + ((i.votes || []).length ? ' ・ 私も' + i.votes.length + '人' : '') + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
   fbopen() { S.fbOpen = Date.now() + 3600 * 1000; log('要望を開発担当に1時間見せる'); toast('1時間だけ開きました'); },
   fbclose() { S.fbOpen = 0; toast('閉じました'); },
+  findloc() { ui.toast = ''; ui.sheet = { k: 'find', pl: ui.place, res: [] }; },
+  findgo() {
+    const s = ui.sheet, q = val('findq'); if (!q) return; s.q = q; s.res = []; s.msg = ''; s.busy = true;
+    const done = (res, msg) => { if (ui.sheet !== s) return; s.busy = false; s.res = res || []; s.msg = s.res.length ? '' : (msg || '見つかりませんでした。書き方を変えて試してください'); if (s.res.length === 1 && s.res[0].exact) return pickLoc(s.res[0]); render(); };
+    const c = coordsIn(q);
+    if (c) return done([{ title: '指定した場所', lat: c[0], lon: c[1], exact: true }]);
+    const u = (q.match(/https?:\/\/\S+/) || [])[0];
+    if (u) {
+      if (!/^https:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)\//.test(u)) return done([], 'Googleマップのリンクを入れてください');
+      if (!API || !SY.token) return done([], 'このリンクからは場所を読み取れませんでした。座標か住所を入れてください');
+      api({ a: 'resolve', token: SY.token, url: u }).then((r) => { const k = r.lat ? [r.lat, r.lon] : coordsIn(r.url || ''); done(k ? [{ title: 'Googleマップの場所', lat: +k[0], lon: +k[1], exact: true }] : [], r.err === '不明な操作です' ? 'リンクの読み取りには、スプレッドシート側のスクリプトの更新が必要です。座標か住所を入れてください' : 'このリンクからは場所を読み取れませんでした。座標か住所を入れてください'); }).catch(() => done([], '電波のよい所でもう一度試してください'));
+      return;
+    }
+    fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q)).then((r) => r.json()).then((a) => done((a || []).slice(0, 8).map((f) => ({ title: f.properties.title, lat: +f.geometry.coordinates[1], lon: +f.geometry.coordinates[0] })).filter((r) => isFinite(r.lat) && isFinite(r.lon)))).catch(() => done([], '検索できませんでした。電波のよい所でもう一度試してください'));
+  },
+  findpick(el) { pickLoc(ui.sheet.res[+el.dataset.i]); },
   gpxout() {
     const x = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const w = (lat, lon, name, desc) => '<wpt lat="' + lat + '" lon="' + lon + '"><name>' + x(name) + '</name>' + (desc ? '<desc>' + x(desc) + '</desc>' : '') + '</wpt>';
@@ -608,6 +630,23 @@ document.addEventListener('click', (e) => {
   const f = act[el.dataset.a]; if (!f) return;
   f(el, e); save(); render();
 });
+// 文字やリンクの中から、緯度・経度を取り出す
+function coordsIn(t) {
+  const ok = (a, b) => (Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [+(+a).toFixed(6), +(+b).toFixed(6)] : null);
+  let m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/[?&](?:q|query|ll|sll|center|destination|daddr)=(?:loc:)?(-?\d+\.\d+)(?:,|%2C)\+?(-?\d+\.\d+)/i) || t.match(/\/(?:search|place|dir)\/(-?\d+\.\d+),\+?(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (m) return ok(m[1], m[2]);
+  if (/^https?:/i.test(t.trim())) return null;
+  m = t.trim().match(/^\(?\s*(-?\d{1,2}\.\d{3,})\s*[,、\s]\s*(-?\d{1,3}\.\d{3,})\s*\)?$/);
+  return m ? ok(m[1], m[2]) : null;
+}
+// 探した場所で、罠や記号を置く画面を開く
+function pickLoc(r) {
+  const pl = ui.sheet.pl; ui.place = null;
+  ui.sheet = pl === 'trap' ? { k: 'newtrap', lat: r.lat, lon: r.lon } : { k: 'newmark', kind: pl.mark, lat: r.lat, lon: r.lon };
+  if (map) map.setView([r.lat - 0.0012, r.lon], 17);
+  render();
+  if (map && layer) { const pin = L.circleMarker([r.lat, r.lon], { radius: 9, color: '#B3261E', weight: 3, fillOpacity: 0.25, interactive: false }).addTo(map); setTimeout(() => { map.removeLayer(pin); }, 20000); }
+}
 // ジオグラフィカなどのファイル（GPX・KML）から、マーカーと道筋を取り込む
 function gpxParse(txt) {
   const doc = new DOMParser().parseFromString(txt, 'text/xml'), marks = [], routes = [], q = (el, n) => Array.from(el.getElementsByTagName(n)), tx = (el, n) => { const c = q(el, n)[0]; return c ? c.textContent.trim() : ''; };
