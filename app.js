@@ -69,7 +69,7 @@ function seed() {
       { id: 'shop', name: '買い物', items: [{ id: uid(), text: 'ねきり', by: 'やまびこ', done: false }, { id: uid(), text: 'ピンクテープ', by: 'こだま', done: false }] },
       { id: 'fb', name: 'アプリへの要望', items: [] },
     ],
-    markDefs: [{ id: 'park', label: '駐車地点', ch: 'P' }, { id: 'fork', label: '分岐・目印', ch: '旗' }, { id: 'warn', label: '危険・注意', ch: '！' }],
+    markDefs: [{ id: 'base', label: '拠点', ch: '拠' }, { id: 'park', label: '駐車地点', ch: 'P' }, { id: 'fork', label: '分岐・目印', ch: '旗' }, { id: 'warn', label: '危険・注意', ch: '！' }],
     marks: [], routes: [],
     log: [],
   };
@@ -101,6 +101,7 @@ if (!S.season) S.season = { start: D(-8), end: D(40) };
 if (!S.season.name) S.season.name = '今の猟期';
 if (!S.archive) S.archive = [];
 if (!S.marks) { S.marks = []; S.routes = []; S.markDefs = seed().markDefs; }
+if (!S.markDefs.some((d) => d.id === 'base')) S.markDefs.unshift({ id: 'base', label: '拠点', ch: '拠' });
 if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
 S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
 function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
@@ -254,7 +255,7 @@ function vSet() {
 function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
   const tip = pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? '道筋：タップで点を足す（' + ui.rpts.length + '点）' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
-  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">1点戻す</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
+  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">1点戻す</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
     '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">記号・<br>ほか</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
@@ -278,17 +279,19 @@ function initMap() {
   });
   fitAll();
 }
-function fitAll() { const ps = liveAreas().map(areaPos); if (ps.length) map.fitBounds(L.latLngBounds(ps).pad(0.25), { maxZoom: ZT - 1 }); else map.setView([35.2, 140.03], 11); }
+function fitAll() { const ps = liveAreas().map(areaPos).concat(S.marks.filter((m) => m.kind === 'base').map((m) => [m.lat, m.lon])); if (ps.length) map.fitBounds(L.latLngBounds(ps).pad(0.25), { maxZoom: ZT - 1 }); else map.setView([35.2, 140.03], 11); }
 const icon = (html) => L.divIcon({ className: 'mk0', html: html, iconSize: [0, 0] });
 function drawMap() {
   if (!map) return; layer.clearLayers();
   const go = (f) => () => { f(); save(); render(); };
+  const dm = (m) => { const d = markDef(m.kind); L.marker([m.lat, m.lon], { icon: icon('<button class="sym s mark' + (m.kind === 'warn' ? ' dia' : '') + '" aria-label="' + esc(d.label) + '"><span>' + esc(d.ch) + '</span></button>' + (m.note ? '<span class="lab">' + esc(m.note) + '</span>' : '')) }).on('click', go(() => { ui.sheet = { k: 'mark', m: m.id }; })).addTo(layer); };
   if (map.getZoom() < ZT) {
+    S.marks.filter((m) => m.kind === 'base').forEach(dm);
     liveAreas().forEach((a) => L.marker(areaPos(a), { icon: icon('<button class="pin' + (ui.pin === a.id ? ' on' : '') + '" aria-label="' + esc(a.name) + '">' + liveTraps(a.id).length + '</button><span class="lab" style="transform:translate(-50%,26px)">' + esc(a.name) + '</span>') }).on('click', go(() => { ui.pin = a.id; ui.sheet = { k: 'pin', a: a.id }; })).addTo(layer));
   } else {
     liveTraps().forEach((t) => { const ty = typeOf(t.type); L.marker([t.lat, t.lon], { icon: icon('<button class="sym ' + ty.shape + ' ' + trapState(t) + (ui.trap === t.id ? ' sel' : '') + '" aria-label="' + esc(t.name) + '">' + esc(ty.ch) + '</button><span class="lab">' + esc(t.name) + '</span>') }).on('click', go(() => { ui.trap = t.id; ui.sheet = { k: 'trap', t: t.id }; ui.place = null; })).addTo(layer); });
     S.routes.forEach((r) => L.polyline(r.pts, { color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(layer) && L.polyline(r.pts, { color: '#1A1A1A', weight: 3, dashArray: '2 8', lineCap: 'round' }).on('click', go(() => { ui.sheet = { k: 'route', r: r.id }; })).addTo(layer));
-    S.marks.forEach((m) => { const d = markDef(m.kind); L.marker([m.lat, m.lon], { icon: icon('<button class="sym s mark' + (m.kind === 'warn' ? ' dia' : '') + '" aria-label="' + esc(d.label) + '"><span>' + esc(d.ch) + '</span></button>' + (m.note ? '<span class="lab">' + esc(m.note) + '</span>' : '')) }).on('click', go(() => { ui.sheet = { k: 'mark', m: m.id }; })).addTo(layer); });
+    S.marks.forEach(dm);
     if (ui.past && S.archive.length) S.archive[0].traps.forEach((t) => L.marker([t.lat, t.lon], { interactive: false, icon: icon('<span class="sym past ' + typeOf(t.type).shape + '">' + esc(typeOf(t.type).ch) + '</span><span class="lab" style="color:#666">前期 ' + esc(t.name) + '</span>') }).addTo(layer));
   }
 }
@@ -428,7 +431,7 @@ const act = {
   approver(el) { const m = member(el.dataset.n); m.approver = !m.approver; log(m.name + (m.approver ? ' に参加の許可を任せた' : ' の参加の許可を取り消し')); toast(m.name + (m.approver ? ' が参加を許可できるようになりました' : ' は参加を許可できなくなりました')); },
   minfo(el) { ui.sheet = { k: 'member', n: el.dataset.n }; },
   menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; },
-  markplace(el) { ui.place = { mark: el.dataset.v }; ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
+  markplace(el) { ui.place = { mark: el.dataset.v }; ui.sheet = null; if (here) toast('地図をタップするか、上の「現在地に置く」を押してください'); else if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください。今いる場所に置くときは、先に「現在地」を押します'); },
   addmarkdef() { const n = val('newmarkdef'); if (!n) return; S.markDefs.push({ id: uid(), label: n, ch: n.slice(0, 1) }); log('地図記号「' + n + '」を追加'); },
   savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), by: S.me }); log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
   delmark(el) { S.marks = S.marks.filter((m) => m.id !== el.dataset.v); log('地図記号を消した'); ui.sheet = null; },
@@ -438,6 +441,7 @@ const act = {
   delroute(el) { S.routes = S.routes.filter((r) => r.id !== el.dataset.v); log('歩く道筋を消した'); ui.sheet = null; },
   placecancel() { ui.place = null; ui.rpts = []; },
   fitall() { ui.sheet = null; ui.pin = null; ui.trap = null; if (map) fitAll(); },
+  markhere() { if (!here) return; ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
   placehere() { if (!here) return; ui.sheet = { k: 'newtrap', lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
   savemap(el) { saveTiles(areaOf(el.dataset.v)); },
   saveseason() { const a = val('ps'), b = val('pe'); if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください'); S.season = { start: a, end: b }; log('猟期の期間を ' + md(a) + '〜' + md(b) + ' に変更'); toast('猟期の期間を決めました' + (dayDiff(a, b) > 62 ? '（2か月を超えています）' : '')); },
