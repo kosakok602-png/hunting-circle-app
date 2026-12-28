@@ -152,7 +152,21 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-22';
+const VER = '12/28-23';
+// 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
+function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
+function checkVer() {
+  if (location.protocol === 'file:' || !navigator.onLine) return;
+  fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => {
+    t = t.trim(); if (!t || t.length > 20 || t === VER) return;
+    const el = document.activeElement, busy = (typeof ui !== 'undefined' && (ui.sheet || ui.place)) || (el && /INPUT|TEXTAREA|SELECT/.test(el.tagName) && el.value);
+    if (busy) return;                                         // 次の確認のときに回す
+    try { if (sessionStorage.getItem('hc-upd') === t) return; sessionStorage.setItem('hc-upd', t); } catch (e) { return; }   // 同じ版で読み込み直しを繰り返さない
+    doUpdate(t.replace(/\D/g, ''));
+  }).catch(() => {});
+}
+setTimeout(checkVer, 1500); setInterval(checkVer, 10 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVer(); });
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function browserNote() {
@@ -525,7 +539,7 @@ const act = {
   join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
   attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
   fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + (i.at ? ' ' + md(i.at) : '') + ((i.votes || []).length ? ' ・ 私も' + i.votes.length + '人' : '') + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
-  update() { toast('最新版を取りに行きます…'); const go = () => { location.href = location.pathname + '?v=' + Date.now(); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); },
+  update() { toast('最新版を取りに行きます…'); doUpdate(Date.now()); },
   lochelp() { ui.sheet = { k: 'lochelp' }; },
   mcol(el) { ui.mcol = el.dataset.v; ui.keep = true; },
   markcol(el) { const m = S.marks.find((x) => x.id === el.dataset.id); m.color = el.dataset.v; },
