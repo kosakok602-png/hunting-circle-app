@@ -150,7 +150,10 @@ const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[
 // ---------- 画面 ----------
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function vOnboard() {
-  return '<div class="pad"><h1>登録する</h1>' + NAME_WARN + '<h2 style="margin-top:0">メールアドレス</h2><p class="sub">本人確認用。ほかの人には見えません。</p><div class="row"><input class="inp" id="mail" type="email" inputmode="email" autocomplete="email" placeholder="例：name@example.com" aria-label="メールアドレス"></div>' +
+  const mail = '<h2 style="margin-top:0">メールアドレス</h2><p class="sub">本人確認用。ほかの人には見えません。</p><div class="row"><input class="inp" id="mail" type="email" inputmode="email" autocomplete="email" placeholder="例：name@example.com" aria-label="メールアドレス"></div>';
+  const tabs = API ? '<div class="seg" style="margin-bottom:16px"><button class="chip' + (ui.login ? '' : ' on') + '" data-a="logmode" data-v="">はじめて登録</button><button class="chip' + (ui.login ? ' on' : '') + '" data-a="logmode" data-v="1">登録済み（ログイン）</button></div>' : '';
+  if (API && ui.login) return '<div class="pad"><h1>ログイン</h1>' + tabs + mail + '<button class="btn p w" style="margin-top:16px" data-a="setme">確認コードを送る</button><p class="note" style="margin-top:16px">登録したときのメールアドレスを入れてください。届いた数字を入れると、同じニックネームで入れます。</p></div>';
+  return '<div class="pad"><h1>登録する</h1>' + tabs + NAME_WARN + mail +
     '<h2>ニックネーム</h2><p class="sub">ほかの人と同じ名前は使えません。</p><div class="row"><input class="inp" id="nick" maxlength="8" placeholder="例：たぬき" aria-label="ニックネーム"><button class="btn p" data-a="setme">登録する</button></div>' +
     '<p class="note" style="margin-top:16px">登録後、代表などの許可で使えるようになります。' + (API ? '' : '<br>試作版：メールは送られず、保存もされません。') + '</p></div>';
 }
@@ -257,7 +260,7 @@ function vSet() {
   else if (!API) h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
   h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button></div>' +
     '<h2>変更の履歴</h2>' + (S.log.length ? S.log.slice(0, 20).map((l) => '<div class="log">' + new Date(l.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + esc(l.by) + '：' + esc(l.what) + '</div>').join('') : '<p class="sub">まだありません</p>') +
-    (API ? '<h2>共有</h2><p class="sub">入力はスプレッドシートに保存され、全員に届きます。圏外のあいだはスマホにためて、つながると自動で送ります。' + (SY.out.length ? '未送信 ' + SY.out.length + '件。' : '') + '</p><button class="btn s" data-a="syncnow">今すぐ更新</button>' : '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>')) + '</div>';
+    (API ? '<h2>共有</h2><p class="sub">入力はスプレッドシートに保存され、全員に届きます。圏外のあいだはスマホにためて、つながると自動で送ります。' + (SY.out.length ? '未送信 ' + SY.out.length + '件。' : '') + '</p><div class="row wrap"><button class="btn s" data-a="syncnow">今すぐ更新</button><button class="btn s" data-a="relogin">ログアウト</button></div>' : '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>')) + '</div>';
   return h;
 }
 function vMap() {
@@ -484,6 +487,7 @@ const act = {
   tocheck(el) { ui.tab = 'check'; ui.sheet = { k: 'cell', t: el.dataset.t, d: D(0) }; ui.trap = null; },
   join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
   attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
+  logmode(el) { ui.login = !!el.dataset.v; ui.keep = true; },
   attredit() { ui.attrEdit = !ui.attrEdit; ui.attrDel = null; },
   newcol(el) { ui.newcol = el.dataset.v; ui.keep = true; },
   attrcol(el) { const a = S.attrDefs.find((x) => x.id === el.dataset.id); a.color = el.dataset.v; log('項目「' + a.label + '」の色を変更'); ui.keep = true; },

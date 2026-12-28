@@ -111,7 +111,7 @@ function syncInit() {
 function syncRegister() {
   const n = val('nick'), mail = val('mail');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('メールアドレスを正しく入れてください');
-  if (!n) return fail('ニックネームを入れてください');
+  if (!n && !ui.login) return fail('ニックネームを入れてください');
   ui.keep = true; toast('確認コードを送っています…');
-  api({ a: 'register', email: mail, nick: n }).then((r) => { if (r.err) { ui.keep = true; toast(r.err); render(); return; } SY.email = mail; SY.nick = r.nick; SY.step = 'code'; sySave(); ui.toast = ''; render(); }).catch(() => { ui.keep = true; toast('つながりませんでした。電波を確かめてください'); render(); });
+  api({ a: 'register', email: mail, nick: ui.login ? '' : n }).then((r) => { if (r.err) { ui.keep = true; toast(ui.login && r.err.indexOf('ニックネーム') >= 0 ? 'このメールアドレスは登録されていません。「はじめて登録」から登録してください' : r.err); render(); return; } SY.email = mail; SY.nick = r.nick; SY.step = 'code'; sySave(); ui.toast = ''; render(); }).catch(() => { ui.keep = true; toast('つながりませんでした。電波を確かめてください'); render(); });
 }
