@@ -134,14 +134,14 @@ var API_ = {
     var m = members_(), okTok = false, i, j;
     for (i = 1; i < m.v.length && !okTok; i++) { var ts = toks_(m.v[i][3]); for (j = 0; j < ts.length; j++) if (q.token && ts[j][0] === String(q.token)) okTok = true; }
     if (!okTok) return { err: 'auth' };
-    var G = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)\//, u = String(q.url || ''), body = '';
+    var G = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)([\/?#]|$)/, u = String(q.url || ''), body = '';
     var find = function (t) { var x = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/[?&](?:q|query|ll|center)=(-?\d+\.\d+)(?:,|%2C)\+?(-?\d+\.\d+)/) || t.match(/\/(?:search|place)\/(-?\d+\.\d+),\+?(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/); return x ? { lat: Number(x[1]), lon: Number(x[2]), url: u } : null; };
     for (i = 0; i < 5; i++) {
       if (!G.test(u)) return { err: 'Googleマップのリンクではありません' };
       var hit = find(u); if (hit) return hit;
       var r = UrlFetchApp.fetch(u, { followRedirects: false, muteHttpExceptions: true }), h = r.getHeaders(), loc = h.Location || h.location;
       if (!loc) { body = r.getContentText().slice(0, 400000); break; }
-      u = String(loc);
+      u = String(loc); if (u.charAt(0) === '/') u = 'https://www.google.com' + u;
     }
     return find(u) || { url: u };   // ページの中身の座標は、見る人の地域になることがあるので使わない
   },
