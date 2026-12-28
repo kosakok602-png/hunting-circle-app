@@ -152,7 +152,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-24';
+const VER = '12/28-25';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -197,6 +197,7 @@ function vHome() {
   });
   const L = S.lists.find((l) => l.id === 'todo');
   if (L) h += itemsHtml(L) + addRow('todo', 'やることを追加');
+  if (API) h += '<button class="btn p" style="margin-top:20px;width:100%;height:56px;font-size:18px" data-a="refresh">↻ 更新する</button><p class="note" style="margin:6px 0 0">みんなの最新の内容を取り込み、アプリも最新版にします。</p>';
   h += '<button class="btn s" style="margin-top:24px" data-a="fb">アプリへの要望を書く</button>';
   return h + '</div>';
 }
@@ -539,6 +540,7 @@ const act = {
   join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
   attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
   fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + (i.at ? ' ' + md(i.at) : '') + ((i.votes || []).length ? ' ・ 私も' + i.votes.length + '人' : '') + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
+  refresh() { toast('更新しています…'); Promise.resolve(syncNow()).then(() => { ui.toast = (typeof syErr !== 'undefined' && syErr) ? '更新できませんでした。電波のよい所でもう一度押してください' : '更新しました'; render(); setTimeout(() => { ui.toast = ''; ui.keep = true; render(); }, 2500); checkVer(); }); },
   update() { toast('最新版を取りに行きます…'); doUpdate(Date.now()); },
   lochelp() { ui.sheet = { k: 'lochelp' }; },
   mcol(el) { ui.mcol = el.dataset.v; ui.keep = true; },
