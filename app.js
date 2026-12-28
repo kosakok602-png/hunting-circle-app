@@ -154,7 +154,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-56';
+const VER = '12/28-57';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -331,7 +331,7 @@ function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
   const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? (ui.free ? '道筋：指でなぞって描く' : '道筋：タップで点を足す（' + ui.rpts.length + '点）') : pl && pl.move ? 'タップで新しい場所を決める' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
   return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl && pl.move && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="movehere">現在地にする</button>' : '') + (pl === 'trap' || (pl && (pl.mark || pl.move)) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
-    (ui.hunt ? '<div class="mleg"><b>ハンターマップ（千葉県・南部）</b><span><i style="background:#F4B6B0"></i>鳥獣保護区</span><span><i style="background:#A9C4E8"></i>銃の禁止区域</span><span><i style="background:#F6E3A8"></i>鉛弾の禁止</span><span class="n">境界は目安です。正確な範囲は県の位置図で確かめてください。</span></div>' : '') +
+    (ui.hunt ? '<div class="mleg"><b>ハンターマップ（千葉県・南部）</b><span><i style="background:#F4B6B0"></i>鳥獣保護区</span><span><i style="background:#A9C4E8"></i>銃の禁止区域</span><span><i style="background:#F6E3A8"></i>鉛弾の禁止</span><span class="n">境界は目安です。正確な範囲は県の位置図で確かめてください。大きく拡大すると、地形図の上に色だけを重ねます。</span></div>' : '') +
     '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb" style="font-size:10.5px" data-a="geo" aria-label="ジオグラフィカを開く">ジオグラ<br>フィカ</button><button class="rb' + (ui.hunt ? ' on' : '') + '" data-a="hunt" aria-pressed="' + !!ui.hunt + '">ハンター<br>マップ</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
@@ -339,8 +339,10 @@ function vMap() {
 let huntLayer = null;
 function drawHunt() {
   if (!map) return;
-  if (ui.hunt && !huntLayer) huntLayer = L.tileLayer('hunt/{z}/{x}/{y}.webp', { minNativeZoom: 10, maxNativeZoom: 13, maxZoom: 20, minZoom: 8, opacity: 0.9, bounds: [[34.83, 139.74], [35.51, 140.45]], attribution: 'ハンターマップ：千葉県 令和8年度鳥獣保護区等位置図' }).addTo(map);
+  if (ui.hunt && !huntLayer) huntLayer = L.tileLayer('hunt/{z}/{x}/{y}.webp?2', { minNativeZoom: 10, maxNativeZoom: 14, maxZoom: 20, minZoom: 8, opacity: 0.9, bounds: [[34.83, 139.74], [35.51, 140.45]], attribution: '千葉県 R8鳥獣保護区等位置図' }).addTo(map);
   else if (!ui.hunt && huntLayer) { map.removeLayer(huntLayer); huntLayer = null; }
+  // 大きく拡大したときは、元の図がぼやけるので、くっきりした地形図の上に色だけを重ねる
+  if (huntLayer) { const deep = map.getZoom() >= 14, c = huntLayer.getContainer(); if (c) c.style.mixBlendMode = deep ? 'multiply' : ''; huntLayer.setOpacity(deep ? 0.75 : 0.9); }
 }
 const ZT = 14; // これより引くと罠場の印、寄ると罠1基ずつ
 let draft = null, map = null, layer = null, hereLayer = null, here = null, watchId = null;
@@ -350,7 +352,7 @@ function initMap() {
   L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxNativeZoom: 18, maxZoom: 20, attribution: '出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>' }).addTo(map);
   map.attributionControl.setPrefix(false);
   layer = L.layerGroup().addTo(map); hereLayer = L.layerGroup().addTo(map); freeInit();
-  map.on('zoomend', () => { drawMap(); const u = document.getElementById('mapui'); if (u && ui.tab === 'map') u.innerHTML = vMap(); });
+  map.on('zoomend', () => { drawMap(); drawHunt(); const u = document.getElementById('mapui'); if (u && ui.tab === 'map') u.innerHTML = vMap(); });
   map.on('click', (e) => {
     const lat = +e.latlng.lat.toFixed(6), lon = +e.latlng.lng.toFixed(6);
     if (ui.place === 'trap') { ui.sheet = { k: 'newtrap', lat: lat, lon: lon }; ui.place = null; }
