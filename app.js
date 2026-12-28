@@ -104,6 +104,7 @@ if (!S.archive) S.archive = [];
 if (!S.marks) { S.marks = []; S.routes = []; S.markDefs = seed().markDefs; }
 if (!S.markDefs.some((d) => d.id === 'base')) S.markDefs.unshift({ id: 'base', label: '拠点', ch: '拠' });
 if (!S.leadRoles) S.leadRoles = ['代表', '副代表'];
+if (!S.fbOpen) S.fbOpen = 0;
 if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
 S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
 function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
@@ -152,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-25';
+const VER = '12/28-26';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -282,6 +283,7 @@ function vSet() {
   if (rep) h += '<div class="row wrap"><input class="inp" type="date" id="ps" value="' + S.season.start + '" aria-label="開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="pe" value="' + S.season.end + '" aria-label="終了日" style="flex:none;width:150px"><button class="btn s" style="height:44px" data-a="saveseason">期間を変える</button></div>' +
     (ui.ns ? '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>次の猟期を始める</b><p class="note" style="margin:0">今の猟期を締めて、新しい猟期を始めます。<br>・残すもの：罠の位置の記録（過去の猟期として見られます）、罠場、メンバー、役職、見回りの項目、アプリへの要望<br>・空にするもの：見回りチェック、参加表、振り分け、ToDo、買い物リスト、地図上の罠</p><input class="inp" id="nsn" maxlength="12" placeholder="次の猟期の名前（例：令和9年度）" aria-label="次の猟期の名前" style="flex:none"><div class="row wrap"><input class="inp" type="date" id="nss" value="' + D(0) + '" aria-label="次の猟期の開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="nse" value="' + D(60) + '" aria-label="次の猟期の終了日" style="flex:none;width:150px"></div><div class="row wrap"><button class="btn warn" data-a="ns2">今の猟期を締めて始める</button><button class="btn" data-a="ns0">やめる</button></div></div>' : '<button class="btn s" style="margin-top:10px" data-a="ns1">次の猟期を始める…</button>');
   if (S.archive.length) h += '<h2>過去の猟期の記録</h2>' + S.archive.map((a) => '<div class="log" style="font-size:14px;color:#1A1A1A">' + esc(a.name) + '（' + md(a.start) + '〜' + md(a.end) + '） ・ 罠の位置 ' + a.traps.length + '基</div>').join('') + '<p class="note">罠の位置は、罠場の地図の「前期の罠」ボタンで見られます。</p>';
+  if (API && lead) { const op = S.fbOpen > Date.now(); h += '<h2>要望を開発担当に見せる</h2><p class="sub">ふだんは、アプリの外から要望を読めません。押してから1時間だけ、開発の担当が要望の文を読めます（名前は見せません）。</p>' + (op ? '<p class="note"><b>今は開いています</b>（' + new Date(S.fbOpen).getHours() + ':' + ('0' + new Date(S.fbOpen).getMinutes()).slice(-2) + ' まで）</p><button class="btn s" data-a="fbclose">今すぐ閉じる</button>' : '<button class="btn s" data-a="fbopen">1時間だけ見せる</button>'); }
   h += '<h2>役職</h2><p class="sub">役職を付けたり増やしたりできるのは：' + esc(S.roles.filter(leadRole).join('、')) + '。' + 'あなたの役職：<b>' + (esc(myRole()) || 'なし') + '</b>' + (lead ? '' : '（見るだけです）') + '</p>' + actives().filter((m) => m.role).map((m) => '<div class="row" style="min-height:48px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span>' + (m.role === '代表' || !lead ? '<span style="font-size:14px;font-weight:700">' + (esc(m.role) || '<span style="color:#888;font-weight:400">なし</span>') + '</span>' : '<select class="inp" style="flex:none;width:140px;height:40px" data-c="role" data-n="' + esc(m.name) + '" aria-label="' + esc(m.name) + 'の役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>') + '</div>').join('');
   const noRole = actives().filter((m) => !m.role);
   if (lead) h += '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>ほかの人に役職を付ける</b>' + (noRole.length ? '<div class="row"><select class="inp" id="rolewho" aria-label="役職を付ける人">' + noRole.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><select class="inp" id="rolewhat" aria-label="付ける役職">' + S.roles.filter((r) => r !== '代表').map((r) => '<option>' + esc(r) + '</option>').join('') + '</select></div><button class="btn p" data-a="giverole">この役職を付ける</button>' : '<p class="note" style="margin:0">役職のない人がいません。</p>') + '<p class="note" style="margin:0">外すときや変えるときは、上の一覧で選び直します。代表を替えるときは、下の「代表を引き継ぐ」を使います。</p></div>';
@@ -540,6 +542,8 @@ const act = {
   join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
   attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
   fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + (i.at ? ' ' + md(i.at) : '') + ((i.votes || []).length ? ' ・ 私も' + i.votes.length + '人' : '') + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
+  fbopen() { S.fbOpen = Date.now() + 3600 * 1000; log('要望を開発担当に1時間見せる'); toast('1時間だけ開きました'); },
+  fbclose() { S.fbOpen = 0; toast('閉じました'); },
   refresh() { toast('更新しています…'); Promise.resolve(syncNow()).then(() => { ui.toast = (typeof syErr !== 'undefined' && syErr) ? '更新できませんでした。電波のよい所でもう一度押してください' : '更新しました'; render(); setTimeout(() => { ui.toast = ''; ui.keep = true; render(); }, 2500); checkVer(); }); },
   update() { toast('最新版を取りに行きます…'); doUpdate(Date.now()); },
   lochelp() { ui.sheet = { k: 'lochelp' }; },

@@ -35,12 +35,14 @@ function doPost(e) {
   catch (err) { return out_({ err: String(err) }); }
   finally { lock.releaseLock(); }
 }
-// 開発の担当が要望を読むための窓口。要望の文・日付・「私も」の人数・対応済みかだけを返す（名前やメールは返さない）
+// 開発の担当が要望を読むための窓口。ふだんは閉じていて、アプリの設定で「要望を開発担当に見せる」を押してから1時間だけ開く。
+// 返すのは、要望の文・日付・「私も」の人数・対応済みかだけ（名前やメールは返さない）
 function doGet(e) {
   if (!e || !e.parameter || e.parameter.a !== 'feedback') return out_({ ok: true });
-  var d = data_(), a = [], k, x;
+  var d = data_(), a = [], k, x, until = Number(get_(d, 'cfg/fbOpen')) || 0;
+  if (until < Date.now() || until > Date.now() + 2 * 3600 * 1000) return out_({ closed: true });
   for (k in d.idx) if (k.indexOf('items/fb/') === 0) { x = get_(d, k); if (x) a.push({ text: String(x.text || ''), at: x.at || '', votes: (x.votes || []).length, done: !!x.done }); }
-  return out_({ feedback: a });
+  return out_({ feedback: a, until: until });
 }
 var MH = ['メール', 'ニックネーム', '確認コード', '合言葉', '失敗回数', '登録日時'], DH = ['key', 'json', 't', 'by', 'rev'];
 function members_() { var s = sheet_('会員', MH); return { s: s, v: s.getDataRange().getValues() }; }
