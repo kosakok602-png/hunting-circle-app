@@ -3,8 +3,12 @@
 // 「データ」シート＝アプリの中身（さわらないでください）
 // 「見回りチェック」「参加表」「リスト」＝アプリを持たない人が見るための表（自動で書き直されます）
 var NORM = function (s) { return String(s).normalize('NFKC').replace(/\s/g, '').toLowerCase().replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); }); };
+// スプレッドシートの「拡張機能」から開いた場合は空のままで動きます。
+// script.new から作った場合は、スプレッドシートのURLの /d/ と /edit のあいだの文字を入れてください。
+var SHEET_ID = '';
+function ss_() { return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActive(); }
 function sheet_(name, head) {
-  var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(name);
+  var ss = ss_(), s = ss.getSheetByName(name);
   if (!s) { s = ss.insertSheet(name); s.getRange(1, 1, 1000, head.length).setNumberFormat('@'); s.appendRow(head); }
   return s;
 }
@@ -89,7 +93,7 @@ function views_(d) {
   var P = {}, k; for (k in d.idx) { var x = get_(d, k); if (x !== null) P[k] = x; }
   var pick = function (pre) { var a = []; for (var k in P) if (k.indexOf(pre) === 0) a.push([k.slice(pre.length), P[k]]); a.sort(function (x, y) { return x[0] < y[0] ? -1 : 1; }); return a; };
   var write = function (name, rows, bg) {
-    var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(name) || ss.insertSheet(name); s.clear();
+    var ss = ss_(), s = ss.getSheetByName(name) || ss.insertSheet(name); s.clear();
     var w = 0, i; for (i = 0; i < rows.length; i++) w = Math.max(w, rows[i].length);
     for (i = 0; i < rows.length; i++) { while (rows[i].length < w) rows[i].push(''); if (bg) while (bg[i].length < w) bg[i].push(null); }
     var r = s.getRange(1, 1, rows.length, w); r.setNumberFormat('@'); r.setValues(rows); if (bg) r.setBackgrounds(bg);
