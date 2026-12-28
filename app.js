@@ -148,7 +148,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-17';
+const VER = '12/28-18';
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function browserNote() {
@@ -276,7 +276,7 @@ function vSet() {
 }
 function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
-  const tip = pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? '道筋：タップで点を足す（' + ui.rpts.length + '点）' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
+  const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? '道筋：タップで点を足す（' + ui.rpts.length + '点）' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
   return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">1点戻す</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
     '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">記号・<br>ほか</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
@@ -319,13 +319,20 @@ function drawMap() {
 }
 function drawDraft() { if (!map) return; if (draft) { draft.remove(); draft = null; } if (ui.place === 'route' && ui.rpts.length) draft = L.polyline(ui.rpts, { color: '#C0392B', weight: 4 }).addTo(map); }
 function drawHere() { if (!map || !here) return; hereLayer.clearLayers(); L.circle([here.lat, here.lon], { radius: here.acc, color: '#1F5FA8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(hereLayer); L.marker([here.lat, here.lon], { interactive: false, icon: icon('<span class="heredot"></span>') }).addTo(hereLayer); }
-function startHere() {
+let hereTry = 0;
+function startHere(low) {
   if (!navigator.geolocation) return fail('このスマホでは現在地を取得できません');
   if (here) { map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); return; }
-  if (watchId !== null) return fail('現在地を取得しています…');
-  toast('現在地を取得しています…');
-  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; drawHere(); if (first) { map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); render(); } },
-    (e) => { navigator.geolocation.clearWatch(watchId); watchId = null; if (e.code === 1) ui.sheet = { k: 'lochelp' }; else toast('現在地を取得できませんでした。空の見える場所でもう一度試してください'); render(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  if (watchId !== null) return fail('現在地を取得しています…（屋内では30秒ほどかかることがあります）');
+  if (!low) { hereTry = 0; toast('現在地を取得しています…'); }
+  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; drawHere(); if (first) { map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); ui.toast = ''; render(); } },
+    (e) => {
+      navigator.geolocation.clearWatch(watchId); watchId = null;
+      if (e.code === 1) ui.sheet = { k: 'lochelp' };
+      else if (hereTry++ < 1) { startHere(true); return; }   // 精密な測位に失敗したら、おおまかな測位でもう一度
+      else toast(e.code === 3 ? '現在地の取得が時間切れになりました。空の見える場所でもう一度「現在地」を押してください' : '現在地を特定できませんでした。スマホの位置情報（GPS）がオンか確かめて、もう一度「現在地」を押してください');
+      render();
+    }, { enableHighAccuracy: !low, maximumAge: low ? 60000 : 5000, timeout: low ? 15000 : 20000 });
 }
 const tileXY = (lat, lon, z) => [Math.floor((lon + 180) / 360 * Math.pow(2, z)), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, z))];
 async function saveTiles(a) {
