@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-41';
+const VER = '12/28-42';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -733,11 +733,33 @@ function placeWords(url) {
   add(t); t.split(/[、,]/).forEach(add);
   return out.slice(0, 5);
 }
+// Googleマップの場所ID（ftid）の前半は、その場所を表す格子の番号（S2セル）になっている。そこから緯度・経度を求める。
+function s2ToLatLon(hex) {
+  let id; try { id = BigInt(hex); } catch (e) { return null; }
+  if (id <= 0n || id >> 64n) return null;
+  const face = Number(id >> 61n); if (face > 5) return null;
+  const lsb = id & -id; let level = 30; for (let x = lsb; x > 1n; x >>= 2n) level--;
+  if (level < 14) return null;                         // 粗すぎる番号は使わない
+  // ヒルベルト曲線をたどって、面の中の位置（i, j）を求める
+  const POS_TO_IJ = [[0, 1, 3, 2], [0, 2, 3, 1], [3, 2, 0, 1], [3, 1, 0, 2]], POS_TO_OR = [1, 0, 0, 3];
+  let i = 0, j = 0, or = face & 1;
+  for (let k = 0; k < 30; k++) {
+    const pos = Number((id >> BigInt(59 - 2 * k)) & 3n), ij = k < level ? POS_TO_IJ[or][pos] : 0;
+    if (k < level) { i = (i << 1) | (ij >> 1); j = (j << 1) | (ij & 1); or ^= POS_TO_OR[pos]; }
+  }
+  const size = Math.pow(2, level), st = (v) => (v + 0.5) / size, uv = (s) => (s >= 0.5 ? (4 * s * s - 1) / 3 : (1 - 4 * (1 - s) * (1 - s)) / 3);
+  const u = uv(st(i)), v = uv(st(j));
+  const p = [[1, u, v], [-u, 1, v], [-u, -v, 1], [-1, -v, -u], [v, -1, -u], [v, u, -1]][face];
+  const lat = Math.atan2(p[2], Math.sqrt(p[0] * p[0] + p[1] * p[1])) * 180 / Math.PI, lon = Math.atan2(p[1], p[0]) * 180 / Math.PI;
+  return isFinite(lat) && isFinite(lon) ? [+lat.toFixed(6), +lon.toFixed(6)] : null;
+}
 // 文字やリンクの中から、緯度・経度を取り出す
 function coordsIn(t) {
   const ok = (a, b) => (Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [+(+a).toFixed(6), +(+b).toFixed(6)] : null);
   let m = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/[?&](?:q|query|ll|sll|center|destination|daddr)=(?:loc:)?(-?\d+\.\d+)(?:,|%2C)\+?(-?\d+\.\d+)/i) || t.match(/\/(?:search|place|dir)\/(-?\d+\.\d+),\+?(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
   if (m) return ok(m[1], m[2]);
+  m = t.match(/[?&]ftid=(0x[0-9a-f]+)(?::|%3A)/i) || t.match(/!1s(0x[0-9a-f]+)(?::|%3A)0x/i);   // 座標がなくても、場所IDから求められる
+  if (m) { const p = s2ToLatLon(m[1]); if (p) return p; }
   if (/^https?:/i.test(t.trim())) return null;
   m = t.trim().match(/^\(?\s*(-?\d{1,2}\.\d{3,})\s*[,、\s]\s*(-?\d{1,3}\.\d{3,})\s*\)?$/);
   return m ? ok(m[1], m[2]) : null;
