@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-35';
+const VER = '12/28-36';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -301,8 +301,8 @@ function vSet() {
 }
 function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
-  const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? (ui.free ? '道筋：指でなぞって描く' : '道筋：タップで点を足す（' + ui.rpts.length + '点）') : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
-  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl === 'trap' || (pl && pl.mark) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
+  const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? (ui.free ? '道筋：指でなぞって描く' : '道筋：タップで点を足す（' + ui.rpts.length + '点）') : pl && pl.move ? 'タップで新しい場所を決める' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
+  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl && pl.move && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="movehere">現在地にする</button>' : '') + (pl === 'trap' || (pl && (pl.mark || pl.move)) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
     '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">駐車場<br>など</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
@@ -320,6 +320,7 @@ function initMap() {
     if (ui.place === 'trap') { ui.sheet = { k: 'newtrap', lat: lat, lon: lon }; ui.place = null; }
     else if (ui.place === 'route') { if (Date.now() - strokeEnd < 500) return; ui.rstk.push(ui.rpts.length); ui.rpts.push([lat, lon]); }
     else if (ui.place && ui.place.mark) { ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: lat, lon: lon }; ui.place = null; }
+    else if (ui.place && ui.place.move) { moveMark(ui.place.move, lat, lon); return; }
     else if (ui.place) { S.areas.push({ id: uid(), name: ui.place.name, lat: lat, lon: lon }); log('罠場「' + ui.place.name + '」を追加'); ui.place = null; ui.sheet = { k: 'areas' }; }
     else if (ui.sheet) { ui.sheet = null; ui.trap = null; ui.pin = null; } else return;
     save(); render();
@@ -453,8 +454,8 @@ function vSheet() {
       '<b style="font-size:14px">ジオグラフィカと連携（GPXファイル）</b><div class="row wrap"><button class="btn s" data-a="gpxout">罠・記号を書き出す</button><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">ファイルを読み込む<input type="file" id="gpxin" accept=".gpx,.kml,.xml,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml,application/xml,application/octet-stream" style="display:none"></label></div><p class="note" style="margin:0">書き出したファイルをジオグラフィカで開くと、罠や駐車場がマーカーとして入ります。読み込むと、ジオグラフィカのマーカーが「分岐・目印」として、トラックが道筋として入ります。</p>';
   }
   if (s.k === 'how') {
-    const nm = s.pl === 'trap' ? '罠' : esc(markDef(s.pl.mark).label);
-    return hd('「' + nm + '」の場所の決め方') + '<button class="btn p" data-a="howtap">地図をタップして決める</button><button class="btn s" data-a="howhere">今いる場所（現在地）にする</button><button class="btn s" data-a="howfind">住所・Googleマップのリンクで探す</button><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップを開いて場所を選ぶ ›</a><p class="note" style="margin:0">Googleマップで選ぶとき：場所を長押し →「共有」→「コピー」。このアプリに戻って「住所・Googleマップのリンクで探す」に貼り付けます。</p>';
+    const mv = s.pl.move && S.marks.find((x) => x.id === s.pl.move), nm = s.pl === 'trap' ? '罠' : esc(markDef(mv ? mv.kind : s.pl.mark).label) + (mv ? '」の新しい' : '');
+    return hd(('「' + nm + '」の場所の決め方').replace('」の新しい」の', '」の新しい')) + '<button class="btn p" data-a="howtap">地図をタップして決める</button><button class="btn s" data-a="howhere">今いる場所（現在地）にする</button><button class="btn s" data-a="howfind">住所・Googleマップのリンクで探す</button><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップを開いて場所を選ぶ ›</a><p class="note" style="margin:0">Googleマップで選ぶとき：場所を長押し →「共有」→「コピー」。このアプリに戻って「住所・Googleマップのリンクで探す」に貼り付けます。</p>';
   }
   if (s.k === 'find') {
     return hd('住所・リンクで場所を探す') + '<p class="note" style="margin:0">住所や施設名、Googleマップの共有リンク、座標（例：35.2075, 140.0325）のどれかを入れます。</p><div class="row"><input class="inp" id="findq" value="' + esc(s.q || '') + '" placeholder="住所 ／ Googleマップのリンク" aria-label="住所またはリンク"><button class="btn p" style="height:44px" data-a="findgo">探す</button></div><div class="row wrap"><button class="btn s" data-a="findpaste">コピーしたものを貼り付けて探す</button><a class="btn s" style="text-decoration:none;display:inline-flex;align-items:center" href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップを開く ›</a></div>' +
@@ -468,7 +469,7 @@ function vSheet() {
   }
   if (s.k === 'mark') {
     const m = S.marks.find((x) => x.id === s.m);
-    return hd(esc(markDef(m.kind).label)) + '<div class="kv"><span>ひとこと</span><span>' + (esc(m.note) || 'なし') + '</span><span>置いた人</span><span>' + esc(m.by) + '</span></div><div class="row" style="justify-content:space-between"><span style="font-size:14px">色</span>' + swatches(m.color, 'markcol', m.id) + '</div><div class="g2"><a class="btn p" href="' + gmap([m.lat, m.lon]) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn warn" data-a="delmark" data-v="' + m.id + '">この記号を消す</button></div>';
+    return hd(esc(markDef(m.kind).label)) + '<div class="row"><input class="inp" id="mnote2" maxlength="20" value="' + esc(m.note || '') + '" placeholder="ひとこと（例：分岐を左、2台まで）" aria-label="ひとこと"><button class="btn s" style="height:44px" data-a="marknote" data-v="' + m.id + '">保存</button></div><div class="row" style="justify-content:space-between"><span style="font-size:14px">種類</span><select class="inp" style="flex:none;width:170px;height:40px" data-c="markkind" data-id="' + m.id + '" aria-label="種類">' + S.markDefs.map((d) => '<option value="' + d.id + '"' + (d.id === m.kind ? ' selected' : '') + '>' + esc(d.label) + '</option>').join('') + '</select></div><div class="row" style="justify-content:space-between"><span style="font-size:14px">色</span>' + swatches(m.color, 'markcol', m.id) + '</div><button class="btn s" data-a="markmove" data-v="' + m.id + '">地図の場所を変える</button><p class="note" style="margin:0">置いた人：' + esc(m.by) + '</p><div class="g2"><a class="btn p" href="' + gmap([m.lat, m.lon]) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn warn" data-a="delmark" data-v="' + m.id + '">この記号を消す</button></div>';
   }
   if (s.k === 'route') {
     const r = S.routes.find((x) => x.id === s.r);
@@ -544,8 +545,11 @@ const act = {
   minfo(el) { ui.sheet = { k: 'member', n: el.dataset.n }; },
   menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; ui.rstk = []; },
   markplace(el) { ui.place = { mark: el.dataset.v }; ui.toast = ''; ui.sheet = { k: 'how', pl: ui.place }; },
+  marknote(el) { const m = S.marks.find((x) => x.id === el.dataset.v); m.note = val('mnote2'); log('記号のひとことを変更'); toast('ひとことを保存しました'); },
+  markmove(el) { ui.place = { move: el.dataset.v }; ui.toast = ''; ui.sheet = { k: 'how', pl: ui.place }; },
+  movehere() { if (here && ui.place && ui.place.move) moveMark(ui.place.move, +here.lat.toFixed(6), +here.lon.toFixed(6)); },
   howtap() { ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
-  howhere() { if (here) return ui.place === 'trap' ? act.placehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
+  howhere() { if (here) return ui.place === 'trap' ? act.placehere() : ui.place.move ? act.movehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
   howfind() { ui.sheet = { k: 'find', pl: ui.sheet.pl, res: [] }; },
   addmarkdef() { const n = val('newmarkdef'); if (!n) return; S.markDefs.push({ id: uid(), label: n, ch: n.slice(0, 1) }); log('地図記号「' + n + '」を追加'); },
   savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), color: ui.mcol || '', by: S.me }); ui.mcol = ''; log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
@@ -709,8 +713,13 @@ function coordsIn(t) {
   return m ? ok(m[1], m[2]) : null;
 }
 // 探した場所で、罠や記号を置く画面を開く
+function moveMark(id, lat, lon) {
+  const m = S.marks.find((x) => x.id === id); ui.place = null; if (!m) { ui.sheet = null; render(); return; }
+  m.lat = lat; m.lon = lon; log('記号「' + markDef(m.kind).label + '」の場所を変更'); ui.sheet = { k: 'mark', m: id }; toast('場所を変えました'); save(); render();
+}
 function pickLoc(r) {
   const pl = ui.sheet.pl; ui.place = null;
+  if (pl && pl.move) { moveMark(pl.move, r.lat, r.lon); if (map) map.setView([r.lat - 0.0012, r.lon], 17); return; }
   ui.sheet = pl === 'trap' ? { k: 'newtrap', lat: r.lat, lon: r.lon } : { k: 'newmark', kind: pl.mark, lat: r.lat, lon: r.lon };
   if (map) map.setView([r.lat - 0.0012, r.lon], 17);
   render();
@@ -752,6 +761,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.c === 'role') { const m = member(t.dataset.n); m.role = t.value; log(m.name + ' の役職を「' + (t.value || 'なし') + '」に変更'); save(); render(); }
   if (t.id === 'adate' && t.value) { ui.adate = t.value; ui.sel = null; render(); }
   if (t.id === 'gpxin' && t.files && t.files[0]) gpxIn(t.files[0]);
+  if (t.dataset.c === 'markkind') { const m = S.marks.find((x) => x.id === t.dataset.id); if (m) { m.kind = t.value; log('記号の種類を「' + markDef(m.kind).label + '」に変更'); save(); render(); } }
 });
 document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; const b = e.target.parentElement.querySelector('button[data-a]'); if (b) b.click(); });
 // マスの長押しで入力者を見る
