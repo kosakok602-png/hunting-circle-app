@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-49';
+const VER = '12/28-50';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -230,8 +230,8 @@ const chkRight = () => setTimeout(() => { const c = document.getElementById('chk
 const CZ = [3, 4, 5, 7], SHORT = { 'からはじき再設置': '空再', 'からはじき撤去': '空撤', '捕獲撤去': '捕獲', '見回り不要': '不要' };
 function cellTxt(label, cw) { if (label.length * 13 <= cw - 6) return [label, '']; if (label.length * 10 <= cw - 4) return [label, ' sm']; const t = SHORT[label] || label.slice(0, 2); return [t, t.length * 13 <= cw - 6 ? '' : ' sm']; }
 function vCheck() {
-  const days = [-6, -5, -4, -3, -2, -1, 0].map(D), n = CZ[ui.cz], cw = Math.floor(((document.getElementById('view').clientWidth || 390) - 32 - 78) / n) - 4;
-  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>わな見回りチェック</h1><span class="row" style="gap:6px"><button class="btn s" data-a="czout" aria-label="縮小して多くの日を見る"' + (ui.cz === CZ.length - 1 ? ' disabled' : '') + '>－</button><button class="btn s" data-a="czin" aria-label="拡大"' + (ui.cz === 0 ? ' disabled' : '') + '>＋</button></span></div><p class="sub">下線のある名前をタップ＝詳細 ／ マスをタップ＝状態を選ぶ・入力者を見る ／ ＋－で表の拡大縮小（今は' + n + '日分）</p><div class="sx" id="chk" data-keep="r" style="--cw:' + cw + 'px"><table><tr><th class="c0" style="font-size:12px;color:#666">罠</th>' + days.map((d) => '<th style="font-size:' + (n > 5 ? 10 : 12) + 'px;white-space:nowrap' + (d === D(0) ? ';font-weight:700;color:#1A1A1A' : ';color:#666;font-weight:400') + '">' + md(d) + (d === D(0) && n < 7 ? ' 今日' : '') + '</th>').join('') + '</tr>';
+  const SP = [[4, '直近4日'], [7, '1週間'], [30, '1か月']], span = ui.cspan || 4, days = Array.from({ length: span }, (x, i) => D(i - span + 1)), n = Math.min(span, 7), cw = Math.floor(((document.getElementById('view').clientWidth || 390) - 32 - 78) / n) - 4;
+  let h = '<div class="pad"><h1>わな見回りチェック</h1><div class="seg" role="group" aria-label="表示する期間">' + SP.map((x) => '<button class="chip' + (span === x[0] ? ' on' : '') + '" data-a="cspan" data-v="' + x[0] + '" aria-pressed="' + (span === x[0]) + '">' + x[1] + '</button>').join('') + '</div><p class="sub">下線のある名前をタップ＝詳細 ／ マスをタップ＝状態を選ぶ・入力者を見る' + (span > 7 ? ' ／ 表を横にずらすと前の日が見えます' : '') + '</p><div class="sx" id="chk" data-keep="r" style="--cw:' + cw + 'px"><table><tr><th class="c0" style="font-size:12px;color:#666">罠</th>' + days.map((d) => '<th style="font-size:' + (n > 5 ? 10 : 12) + 'px;white-space:nowrap' + (d === D(0) ? ';font-weight:700;color:#1A1A1A' : ';color:#666;font-weight:400') + '">' + md(d) + (d === D(0) && n < 7 ? ' 今日' : '') + '</th>').join('') + '</tr>';
   liveAreas().forEach((a) => {
     const ts = tableTraps(a.id, days[0]); if (!ts.length) return;
     h += '<tr><td class="ar" colspan="2">' + esc(a.name) + '</td></tr>';
@@ -316,9 +316,17 @@ function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
   const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? (ui.free ? '道筋：指でなぞって描く' : '道筋：タップで点を足す（' + ui.rpts.length + '点）') : pl && pl.move ? 'タップで新しい場所を決める' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
   return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl && pl.move && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="movehere">現在地にする</button>' : '') + (pl === 'trap' || (pl && (pl.mark || pl.move)) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
-    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><a class="rb" href="' + HUNT_MAP + '" target="_blank" rel="noopener" aria-label="千葉県の狩猟マップを開く">狩猟<br>マップ</a><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
+    (ui.hunt ? '<div class="mleg"><b>狩猟マップ（千葉県・南部）</b><span><i style="background:#F4B6B0"></i>鳥獣保護区</span><span><i style="background:#A9C4E8"></i>銃の禁止区域</span><span><i style="background:#F6E3A8"></i>鉛弾の禁止</span><span class="n">境界は目安です。正確な範囲は県の位置図で確かめてください。</span></div>' : '') +
+    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb' + (ui.hunt ? ' on' : '') + '" data-a="hunt" aria-pressed="' + !!ui.hunt + '">狩猟<br>マップ</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
+// 狩猟マップ：千葉県が公開している鳥獣保護区等位置図（南部地区）を、地図に合わせて切り出したもの
+let huntLayer = null;
+function drawHunt() {
+  if (!map) return;
+  if (ui.hunt && !huntLayer) huntLayer = L.tileLayer('hunt/{z}/{x}/{y}.webp', { minNativeZoom: 10, maxNativeZoom: 13, maxZoom: 20, minZoom: 8, opacity: 0.9, bounds: [[34.83, 139.74], [35.51, 140.45]], attribution: '狩猟マップ：千葉県 令和8年度鳥獣保護区等位置図' }).addTo(map);
+  else if (!ui.hunt && huntLayer) { map.removeLayer(huntLayer); huntLayer = null; }
+}
 const ZT = 14; // これより引くと罠場の印、寄ると罠1基ずつ
 let draft = null, map = null, layer = null, hereLayer = null, here = null, watchId = null;
 function initMap() {
@@ -527,7 +535,7 @@ function render() {
   view.style.display = isMap ? 'none' : ''; $('mapbox').style.visibility = isMap ? 'visible' : 'hidden';
   if (isMap) {
     initMap();
-    if (map) { map.invalidateSize(); if (ui.goto) { map.setView(ui.goto.ll, ui.goto.z, { animate: false }); ui.goto = null; } drawMap(); drawHere(); drawDraft(); }
+    if (map) { map.invalidateSize(); if (ui.goto) { map.setView(ui.goto.ll, ui.goto.z, { animate: false }); ui.goto = null; } drawMap(); drawHere(); drawDraft(); drawHunt(); }
     $('mapui').innerHTML = vMap() + (window.L ? '' : '<div class="mt" style="top:70px"><span class="mchip">地図を読み込めませんでした</span></div>');
     view.dataset.tab = 'map'; back(); return;
   }
@@ -555,7 +563,7 @@ const act = {
     S.season = { name: n, start: a, end: b }; ui.ns = false; log('猟期「' + n + '」を開始'); toast('「' + n + '」を始めました。前の猟期の罠の位置は記録に残っています');
   },
   zin() { if (map) map.zoomIn(); }, zout() { if (map) map.zoomOut(); },
-  czin() { ui.cz = Math.max(0, ui.cz - 1); chkRight(); }, czout() { ui.cz = Math.min(CZ.length - 1, ui.cz + 1); chkRight(); },
+  cspan(el) { ui.cspan = +el.dataset.v; chkRight(); },
   approver(el) { const m = member(el.dataset.n); m.approver = !m.approver; log(m.name + (m.approver ? ' に参加の許可を任せた' : ' の参加の許可を取り消し')); toast(m.name + (m.approver ? ' が参加を許可できるようになりました' : ' は参加を許可できなくなりました')); },
   minfo(el) { ui.sheet = { k: 'member', n: el.dataset.n }; },
   menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; ui.rstk = []; },
@@ -592,6 +600,7 @@ const act = {
     else if (k === 'done') { const l = S.lists.find((x) => x.id === v), n = l.items.filter((i) => i.done).length; l.items = l.items.filter((i) => !i.done); log('リスト「' + l.name + '」の完了した' + n + '件を消した'); }
     toast('消しました');
   },
+  hunt() { ui.hunt = !ui.hunt; ui.toast = ''; if (ui.hunt && map && !map.getBounds().intersects([[34.83, 139.74], [35.51, 140.45]])) toast('狩猟マップは千葉県の南部だけ入っています'); },
   howtap() { ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
   howhere() { if (here) return ui.place === 'trap' ? act.placehere() : ui.place.move ? act.movehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
   howfind() { ui.sheet = { k: 'find', pl: ui.sheet.pl, res: [] }; },
