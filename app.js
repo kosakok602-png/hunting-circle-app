@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-38';
+const VER = '12/28-39';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -334,14 +334,16 @@ function initMap() {
   });
   fitAll();
 }
-function fitAll() { const ps = liveAreas().map(areaPos).concat(S.marks.filter((m) => m.kind === 'base').map((m) => [m.lat, m.lon])); if (ps.length) map.fitBounds(L.latLngBounds(ps).pad(0.25), { maxZoom: ZT - 1 }); else map.setView([35.2, 140.03], 11); }
+// 広い地図（引いた地図）でも表示する記号の種類か。決めていない種類は、拠点だけ表示する
+const wideKind = (k) => { const d = S.markDefs.find((x) => x.id === k); return d ? (d.wide === undefined ? d.id === 'base' : !!d.wide) : false; };
+function fitAll() { const ps = liveAreas().map(areaPos).concat(S.marks.filter((m) => wideKind(m.kind)).map((m) => [m.lat, m.lon])); if (ps.length) map.fitBounds(L.latLngBounds(ps).pad(0.25), { maxZoom: ZT - 1 }); else map.setView([35.2, 140.03], 11); }
 const icon = (html) => L.divIcon({ className: 'mk0', html: html, iconSize: [0, 0] });
 function drawMap() {
   if (!map) return; layer.clearLayers();
   const go = (f) => () => { f(); save(); render(); };
   const dm = (m) => { const d = markDef(m.kind); L.marker([m.lat, m.lon], { icon: icon('<button class="sym s mark' + (m.kind === 'warn' ? ' dia' : '') + '"' + (m.color ? ' style="background:' + m.color + ';color:' + (m.color === '#F2C94C' ? '#1A1A1A' : '#fff') + '"' : '') + ' aria-label="' + esc(d.label) + '"><span>' + esc(d.ch) + '</span></button>' + (m.note ? '<span class="lab">' + esc(m.note) + '</span>' : '')) }).on('click', go(() => { ui.sheet = { k: 'mark', m: m.id }; })).addTo(layer); };
   if (map.getZoom() < ZT) {
-    S.marks.filter((m) => m.kind === 'base').forEach(dm);
+    S.marks.filter((m) => wideKind(m.kind)).forEach(dm);
     liveAreas().forEach((a) => L.marker(areaPos(a), { icon: icon('<button class="pin' + (ui.pin === a.id ? ' on' : '') + '" aria-label="' + esc(a.name) + '">' + liveTraps(a.id).length + '</button><span class="lab" style="transform:translate(-50%,26px)">' + esc(a.name) + '</span>') }).on('click', go(() => { ui.pin = a.id; ui.sheet = { k: 'pin', a: a.id }; })).addTo(layer));
   } else {
     liveTraps().forEach((t) => { const ty = typeOf(t.type); L.marker([t.lat, t.lon], { icon: icon('<button class="sym ' + ty.shape + ' ' + trapState(t) + (ui.trap === t.id ? ' sel' : '') + '" aria-label="' + esc(t.name) + '">' + esc(ty.ch) + '</button><span class="lab">' + esc(t.name) + '</span>') }).on('click', go(() => { ui.trap = t.id; ui.sheet = { k: 'trap', t: t.id }; ui.place = null; })).addTo(layer); });
@@ -456,7 +458,7 @@ function vSheet() {
     return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && !leadRole(m.role) ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '') + (isLead() && m.name !== S.me && m.role !== '代表' ? (s.cd ? '<div class="row wrap"><button class="btn s warn" data-a="delmember" data-n="' + esc(m.name) + '">本当に外す</button><button class="btn s" data-a="delmember0">やめる</button></div>' : '<button class="btn s warn" data-a="delmember1">このメンバーを外す（重複した名前の整理など）</button>') : '');
   }
   if (s.k === 'menu') {
-    return hd('駐車場・目印などを置く') + '<b style="font-size:14px">置くものを選ぶ（罠以外）</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div><b style="font-size:14px">記号の種類を消す</b>' + delChips('markdef', S.markDefs.map((d) => ({ id: d.id, label: d.label }))) + '<p class="note" style="margin:0">地図に置いてある種類は消せません。先に記号を消すか、種類を変えてください。</p>' +
+    return hd('駐車場・目印などを置く') + '<b style="font-size:14px">置くものを選ぶ（罠以外）</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div><b style="font-size:14px">広い地図でも表示する種類</b><p class="note" style="margin:0">チェックを入れた種類は、地図を引いても表示されます。入れない種類は、拡大したときだけ出ます。</p><div class="row wrap" style="gap:6px 14px">' + S.markDefs.map((d) => '<label style="display:inline-flex;align-items:center;gap:6px;font-size:15px;min-height:36px"><input type="checkbox" data-c="wide" data-id="' + esc(d.id) + '"' + (wideKind(d.id) ? ' checked' : '') + ' style="width:22px;height:22px">' + esc(d.label) + '</label>').join('') + '</div><b style="font-size:14px">記号の種類を消す</b>' + delChips('markdef', S.markDefs.map((d) => ({ id: d.id, label: d.label }))) + '<p class="note" style="margin:0">地図に置いてある種類は消せません。先に記号を消すか、種類を変えてください。</p>' +
       '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>' +
       '<b style="font-size:14px">ジオグラフィカと連携（GPXファイル）</b><div class="row wrap"><button class="btn s" data-a="gpxout">罠・記号を書き出す</button><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">ファイルを読み込む<input type="file" id="gpxin" accept=".gpx,.kml,.xml,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml,application/xml,application/octet-stream" style="display:none"></label></div><p class="note" style="margin:0">書き出したファイルをジオグラフィカで開くと、罠や駐車場がマーカーとして入ります。読み込むと、ジオグラフィカのマーカーが「分岐・目印」として、トラックが道筋として入ります。</p>';
   }
@@ -788,6 +790,7 @@ document.addEventListener('change', (e) => {
   if (t.dataset.c === 'role') { const m = member(t.dataset.n); m.role = t.value; log(m.name + ' の役職を「' + (t.value || 'なし') + '」に変更'); save(); render(); }
   if (t.id === 'adate' && t.value) { ui.adate = t.value; ui.sel = null; render(); }
   if (t.id === 'gpxin' && t.files && t.files[0]) gpxIn(t.files[0]);
+  if (t.dataset.c === 'wide') { const d = S.markDefs.find((x) => x.id === t.dataset.id); if (d) { d.wide = t.checked; log('記号「' + d.label + '」を広い地図で' + (t.checked ? '表示する' : '表示しない') + 'に変更'); save(); render(); } }
   if (t.dataset.c === 'markkind') { const m = S.marks.find((x) => x.id === t.dataset.id); if (m) { m.kind = t.value; log('記号の種類を「' + markDef(m.kind).label + '」に変更'); save(); render(); } }
 });
 document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; const b = e.target.parentElement.querySelector('button[data-a]'); if (b) b.click(); });
