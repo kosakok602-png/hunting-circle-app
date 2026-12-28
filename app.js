@@ -152,7 +152,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-23';
+const VER = '12/28-24';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -273,7 +273,7 @@ function vAssign() {
 }
 function vSet() {
   const rep = isRep(), lead = isLead(), others = actives().filter((m) => m.name !== S.me), waiting = S.members.filter((m) => m.pending);
-  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>設定</h1><button class="btn s" data-a="tab" data-v="home">‹ ホーム</button></div><h2>ニックネーム</h2>' + (API ? '<p class="sub">' + esc(S.me) + '（登録後の変更は、今はできません。変えたいときは代表に伝えてください）</p>' : '<p class="sub" style="color:#B3261E;font-weight:800;font-size:15px">⚠ 実名は書かない</p><div class="row"><input class="inp" id="rename" maxlength="8" value="' + esc(S.me) + '" aria-label="ニックネーム"><button class="btn s" style="height:44px" data-a="rename">変更</button></div>');
+  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>設定</h1><button class="btn s" data-a="tab" data-v="home">‹ ホーム</button></div><h2>ニックネーム</h2>' + '<p class="sub" style="color:#B3261E;font-weight:800;font-size:15px">⚠ 実名は書かない</p><div class="row"><input class="inp" id="rename" maxlength="8" value="' + esc(S.me) + '" aria-label="ニックネーム"><button class="btn s" style="height:44px" data-a="rename">変更</button></div><p class="note">変更は1日1回までです。これまでの記録の名前も、新しい名前に変わります。</p>';
   if (canApprove()) h += '<h2>参加の申請</h2>' + (waiting.length ? waiting.map((m) => '<div class="row" style="min-height:52px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span><button class="btn p s" data-a="approve" data-n="' + esc(m.name) + '">許可</button><button class="btn s" data-a="reject" data-n="' + esc(m.name) + '">断る</button></div>').join('') : '<p class="sub">申請はありません</p>');
   else if (waiting.length) h += '<h2>参加の申請</h2><p class="sub">' + waiting.length + '人が許可を待っています。</p>';
   h += '<p class="sub">許可できる人：' + esc(actives().filter((m) => canApprove(m)).map((m) => m.name).join('、')) + '<br>代表は、参加表で名前をタップして、許可できる人を増やせます。</p>';
@@ -561,7 +561,7 @@ const act = {
   addgrp() { getAssign(ui.adate).groups.push({ id: uid(), areas: [], members: [] }); },
   delgrp(el) { const A = getAssign(ui.adate); A.groups = A.groups.filter((g) => g.id !== el.dataset.g); },
   decide() { const A = getAssign(ui.adate); A.done = true; log(md(ui.adate) + ' の振り分けを決定'); toast('決定しました。組に入った人のホーム「やること」に入ります'); },
-  rename() { const n = val('rename'); if (!n || n === S.me) return; if (S.members.some((m) => m.name !== S.me && norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています'); const old = S.me; member(old).name = n; S.me = n; Object.values(S.join).forEach((j) => { if (j[old]) { j[n] = true; delete j[old]; } }); Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { g.members = g.members.map((x) => (x === old ? n : x)); })); toast('ニックネームを変えました'); },
+  rename() { const n = val('rename'); if (!n || n === S.me) return; if (API) return syncRename(n); if (S.members.some((m) => m.name !== S.me && norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています'); const old = S.me; member(old).name = n; S.me = n; Object.values(S.join).forEach((j) => { if (j[old]) { j[n] = true; delete j[old]; } }); Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { g.members = g.members.map((x) => (x === old ? n : x)); })); toast('ニックネームを変えました'); },
   addrole() { const n = val('newrole'), c = document.getElementById('newrolelead'); if (!n) return fail('役職の名前を入れてください'); if (S.roles.includes(n)) return fail('その役職はすでにあります'); S.roles.push(n); if (c && c.checked) S.leadRoles.push(n); log('役職「' + n + '」を追加' + (c && c.checked ? '（役職を付けられる）' : '')); },
   leadrole(el) { const r = el.dataset.v; if (S.leadRoles.includes(r)) { if (myRole() === r) return fail('自分の役職の権限は外せません'); S.leadRoles = S.leadRoles.filter((x) => x !== r); } else S.leadRoles.push(r); log('役職「' + r + '」の権限を変更'); },
   addtype() { const n = val('newtype'); if (!n) return; S.types.push({ id: uid(), label: n, ch: n.slice(0, 1), shape: 'c' }); log('罠の種類「' + n + '」を追加'); },

@@ -120,3 +120,15 @@ function syncRegister() {
   ui.keep = true; toast('確認コードを送っています…');
   api({ a: 'register', email: mail, nick: ui.login ? '' : n }).then((r) => { if (r.err) { ui.keep = true; toast(ui.login && r.err.indexOf('ニックネーム') >= 0 ? 'このメールアドレスは登録されていません。「はじめて登録」から登録してください' : r.err); render(); return; } SY.email = mail; SY.nick = r.nick; SY.step = 'code'; sySave(); ui.toast = ''; render(); }).catch(() => { ui.keep = true; toast('つながりませんでした。電波を確かめてください'); render(); });
 }
+
+// ニックネームの変更は、サーバーで一括して行う（会員表と、これまでの記録の名前をそろえて直すため）
+function syncRename(n) {
+  if (navigator.onLine === false) return fail('圏外では名前を変えられません');
+  if (S.members.some((m) => m.name !== S.me && norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています');
+  ui.keep = true; toast('名前を変えています…');
+  syncNow().then(() => api({ a: 'rename', token: SY.token, nick: n })).then((r) => {
+    if (r.err) { ui.keep = true; toast(r.err === 'auth' ? 'ログインし直してください' : r.err === '不明な操作です' ? '名前の変更には、スプレッドシート側のスクリプトの更新が必要です（代表に伝えてください）' : r.err); render(); return; }
+    S.me = r.nick; SY.nick = r.nick; sySave(); localStorage.setItem(KEY, JSON.stringify(S));
+    return syncNow().then(() => { toast('ニックネームを「' + r.nick + '」に変えました'); render(); });
+  }).catch(() => { ui.keep = true; toast('名前を変えられませんでした。電波のよい所でもう一度試してください'); render(); });
+}

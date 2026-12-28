@@ -54,6 +54,7 @@ function get_(d, k) { var i = d.idx[k]; return i === undefined || !d.v[i][1] ? n
 
 // ログインの合言葉は、端末ごとに1つ。5台まで、最後に使ってから約1か月有効。
 var KEEP_MS = 35 * 24 * 3600 * 1000;
+var RENAME_MS = 24 * 3600 * 1000;   // 名前の変更は、この時間に1回まで
 function toks_(cell) {
   var now = Date.now(), a = [];
   String(cell || '').split('\n').forEach(function (l) { if (!l) return; var p = l.split('|'), exp = p[1] ? Number(p[1]) : now + KEEP_MS; if (exp > now) a.push([p[0], exp]); });
@@ -97,6 +98,39 @@ var API_ = {
       put_(d, 'members/' + nick, JSON.stringify(me), Date.now(), nick); flush_(d);
     }
     return { token: token, nick: nick };
+  },
+  // ニックネームの変更：会員表と、これまでの記録に入っている古い名前を、まとめて新しい名前に直す（1日1回まで）
+  rename: function (q) {
+    var m = members_(), row = -1, i, j, k;
+    for (i = 1; i < m.v.length && row < 0; i++) { var ts = toks_(m.v[i][3]); for (j = 0; j < ts.length; j++) if (q.token && ts[j][0] === String(q.token)) row = i; }
+    if (row < 0) return { err: 'auth' };
+    var old = String(m.v[row][1]), nick = String(q.nick || '').trim(), d = data_(), me = get_(d, 'members/' + old), now = Date.now();
+    if (!me) return { err: 'メンバーが見つかりません' };
+    if (!nick || nick.length > 8 || nick.indexOf('/') >= 0) return { err: 'ニックネームは8文字までで入れてください' };
+    if (nick === old) return { ok: true, nick: old };
+    if (me.renamedAt && now - Number(me.renamedAt) < RENAME_MS) return { err: 'ニックネームの変更は1日1回までです。明日また試してください' };
+    for (i = 1; i < m.v.length; i++) if (i !== row && NORM(m.v[i][1]) === NORM(nick)) return { err: 'その名前はほかの人が使っています。別の名前にしてください' };
+    for (k in d.idx) if (k.indexOf('members/') === 0 && k !== 'members/' + old && get_(d, k) && NORM(k.slice(8)) === NORM(nick)) return { err: 'その名前はほかの人が使っています。別の名前にしてください' };
+    // 記録の中身に入っている名前を直す（本文やメモの文字は変えない）
+    var walk = function (x, key, isMember) {
+      if (typeof x === 'string') return x === old && key !== 'text' && key !== 'note' && key !== 'label' && (key !== 'name' || isMember) ? nick : x;
+      if (Array.isArray(x)) return x.map(function (y) { return walk(y, '', isMember); });
+      if (x && typeof x === 'object') { var o = {}; for (var p in x) o[p === old && key !== '' ? nick : p] = walk(x[p], p, isMember); return o; }
+      return x;
+    };
+    var keys = []; for (k in d.idx) keys.push(k);
+    for (i = 0; i < keys.length; i++) {
+      k = keys[i]; var raw = d.v[d.idx[k]][1]; if (!raw) continue;
+      var p = k.split('/'), nk = k;
+      if (p[0] === 'members' && p.slice(1).join('/') === old) nk = 'members/' + nick;
+      else if (p[0] === 'join' && p.slice(2).join('/') === old) nk = 'join/' + p[1] + '/' + nick;
+      var v = walk(JSON.parse(raw), 'root', p[0] === 'members'); if (nk === 'members/' + nick) v.renamedAt = now;
+      var js = JSON.stringify(v);
+      if (nk !== k) { put_(d, k, '', now, nick); put_(d, nk, js, now, nick); } else if (js !== raw) put_(d, k, js, now, nick);
+    }
+    m.s.getRange(row + 1, 2).setValue(nick);
+    flush_(d); try { views_(d); } catch (err) { /* 表の書き直しに失敗しても、データは保存済み */ }
+    return { ok: true, nick: nick };
   },
   // 送受信：ためてあった変更を受け取り、前回より後に変わったものを返す
   sync: function (q) {
