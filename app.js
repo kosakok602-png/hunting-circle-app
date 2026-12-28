@@ -148,14 +148,18 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-13';
+const VER = '12/28-14';
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
+function browserNote() {
+  const ua = navigator.userAgent, inapp = /Line\/|FBAN|FBAV|Instagram|Twitter|MicroMessenger/i.test(ua);
+  return '<p style="font-size:14px;font-weight:700;margin:0 0 14px;padding:8px 12px;border:1px solid #1A1A1A;border-radius:8px' + (inapp ? ';background:#B3261E;color:#fff;border-color:#B3261E' : '') + '">' + (inapp ? '⚠ この画面では動かないことがあります。Chrome か Safari で開き直してください。' : 'Chrome か Safari で開いてください（ほかは未確認）。') + '</p>';
+}
 function vOnboard() {
   const mail = '<h2 style="margin-top:0">メールアドレス</h2><p class="sub">本人確認用。ほかの人には見えません。</p><div class="row"><input class="inp" id="mail" type="email" inputmode="email" autocomplete="email" placeholder="例：name@example.com" aria-label="メールアドレス"></div>';
   const tabs = API ? '<div class="seg" style="margin-bottom:16px"><button class="chip' + (ui.login ? '' : ' on') + '" data-a="logmode" data-v="">はじめて登録</button><button class="chip' + (ui.login ? ' on' : '') + '" data-a="logmode" data-v="1">登録済み（ログイン）</button></div>' : '';
-  if (API && ui.login) return '<div class="pad"><h1>ログイン</h1>' + tabs + mail + '<button class="btn p w" style="margin-top:16px" data-a="setme">確認コードを送る</button><p class="note" style="margin-top:16px">登録したときのメールアドレスを入れてください。届いた数字を入れると、同じニックネームで入れます。</p>' + verLine() + '</div>';
-  return '<div class="pad"><h1>登録する</h1>' + tabs + NAME_WARN + mail +
+  if (API && ui.login) return '<div class="pad"><h1>ログイン</h1>' + tabs + browserNote() + mail + '<button class="btn p w" style="margin-top:16px" data-a="setme">確認コードを送る</button><p class="note" style="margin-top:16px">登録したときのメールアドレスを入れてください。届いた数字を入れると、同じニックネームで入れます。</p>' + verLine() + '</div>';
+  return '<div class="pad"><h1>登録する</h1>' + tabs + browserNote() + NAME_WARN + mail +
     '<h2>ニックネーム</h2><p class="sub">ほかの人と同じ名前は使えません。</p><div class="row"><input class="inp" id="nick" maxlength="8" placeholder="例：たぬき" aria-label="ニックネーム"><button class="btn p" data-a="setme">登録する</button></div>' +
     '<p class="note" style="margin-top:16px">登録後、代表などの許可で使えるようになります。' + (API ? '' : '<br>試作版：メールは送られず、保存もされません。') + '</p>' + verLine() + '</div>';
 }
