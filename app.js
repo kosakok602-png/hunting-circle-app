@@ -113,7 +113,7 @@ function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area)
 const save = () => { fixNames(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 保存できない環境でも動かす */ } syncAfterSave(); };
 const log = (what) => { S.log.unshift({ t: Date.now(), by: S.me, what: what }); S.log = S.log.slice(0, 60); };
 
-const ui = { zoom: [1, 1], cz: 1, rpts: [], handover: false, ns: false, past: false, tab: 'home', area: null, pin: null, trap: null, sheet: null, place: null, sel: null, adate: D(0), list: 'todo', optEdit: false, hunt: false, toast: '', reset: false };
+const ui = { zoom: [1, 1], cz: 1, rpts: [], rstk: [], free: true, handover: false, ns: false, past: false, tab: 'home', area: null, pin: null, trap: null, sheet: null, place: null, sel: null, adate: D(0), list: 'todo', optEdit: false, hunt: false, toast: '', reset: false };
 let toastTimer = null;
 const toast = (m) => { ui.toast = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast = ''; ui.keep = true; render(); }, 3500); };
 
@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-33';
+const VER = '12/28-34';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -301,8 +301,8 @@ function vSet() {
 }
 function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
-  const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? '道筋：タップで点を足す（' + ui.rpts.length + '点）' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
-  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl === 'trap' || (pl && pl.mark) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">1点戻す</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
+  const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? (ui.free ? '道筋：指でなぞって描く' : '道筋：タップで点を足す（' + ui.rpts.length + '点）') : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
+  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl === 'trap' || (pl && pl.mark) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
     '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">駐車場<br>など</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
@@ -313,12 +313,12 @@ function initMap() {
   map = L.map('mapbox', { zoomControl: false, maxZoom: 20, minZoom: 9 });
   L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxNativeZoom: 18, maxZoom: 20, attribution: '出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>' }).addTo(map);
   map.attributionControl.setPrefix(false);
-  layer = L.layerGroup().addTo(map); hereLayer = L.layerGroup().addTo(map);
+  layer = L.layerGroup().addTo(map); hereLayer = L.layerGroup().addTo(map); freeInit();
   map.on('zoomend', () => { drawMap(); const u = document.getElementById('mapui'); if (u && ui.tab === 'map') u.innerHTML = vMap(); });
   map.on('click', (e) => {
     const lat = +e.latlng.lat.toFixed(6), lon = +e.latlng.lng.toFixed(6);
     if (ui.place === 'trap') { ui.sheet = { k: 'newtrap', lat: lat, lon: lon }; ui.place = null; }
-    else if (ui.place === 'route') { ui.rpts.push([lat, lon]); }
+    else if (ui.place === 'route') { if (Date.now() - strokeEnd < 500) return; ui.rstk.push(ui.rpts.length); ui.rpts.push([lat, lon]); }
     else if (ui.place && ui.place.mark) { ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: lat, lon: lon }; ui.place = null; }
     else if (ui.place) { S.areas.push({ id: uid(), name: ui.place.name, lat: lat, lon: lon }); log('罠場「' + ui.place.name + '」を追加'); ui.place = null; ui.sheet = { k: 'areas' }; }
     else if (ui.sheet) { ui.sheet = null; ui.trap = null; ui.pin = null; } else return;
@@ -342,7 +342,42 @@ function drawMap() {
     if (ui.past && S.archive.length) S.archive[0].traps.forEach((t) => L.marker([t.lat, t.lon], { interactive: false, icon: icon('<span class="sym past ' + typeOf(t.type).shape + '">' + esc(typeOf(t.type).ch) + '</span><span class="lab" style="color:#666">前期 ' + esc(t.name) + '</span>') }).addTo(layer));
   }
 }
-function drawDraft() { if (!map) return; if (draft) { draft.remove(); draft = null; } if (ui.place === 'route' && ui.rpts.length) draft = L.polyline(ui.rpts, { color: '#C0392B', weight: 4 }).addTo(map); }
+function drawDraft() {
+  if (!map) return;
+  if (draft) { draft.remove(); draft = null; }
+  if (ui.place === 'route' && ui.rpts.length) draft = L.polyline(ui.rpts, { color: '#C0392B', weight: 4, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(map);
+  // なぞって描くあいだは、1本指で地図が動かないようにする（2本指の拡大縮小はそのまま使える）
+  const free = ui.place === 'route' && ui.free;
+  if (free && map.dragging.enabled()) map.dragging.disable(); else if (!free && !map.dragging.enabled()) map.dragging.enable();
+}
+// 指でなぞった線を、道筋の点として足していく
+let stroke = null, strokeEnd = 0;
+function freeInit() {
+  const box = map.getContainer(), fingers = new Set();
+  box.style.touchAction = 'none';   // なぞっている途中で、ブラウザが画面を動かさないようにする
+  const pt = (e) => { const r = box.getBoundingClientRect(); return L.point(e.clientX - r.left, e.clientY - r.top); };
+  const add = (p) => { const ll = map.containerPointToLatLng(p); ui.rpts.push([+ll.lat.toFixed(6), +ll.lng.toFixed(6)]); };
+  box.addEventListener('pointerdown', (e) => {
+    fingers.add(e.pointerId);
+    if (!(ui.place === 'route' && ui.free) || e.target.closest('button,a,.leaflet-control')) return;
+    if (fingers.size > 1) { if (stroke) { ui.rpts.length = stroke.from; ui.rstk.pop(); stroke = null; drawDraft(); } return; }   // 2本指は拡大縮小
+    stroke = { id: e.pointerId, from: ui.rpts.length, last: pt(e), moved: false }; ui.rstk.push(ui.rpts.length);
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!stroke || e.pointerId !== stroke.id || fingers.size > 1) return;
+    const p = pt(e); if (p.distanceTo(stroke.last) < 7) return;
+    if (!stroke.moved) { add(stroke.last); stroke.moved = true; }
+    add(p); stroke.last = p;
+    if (draft) draft.setLatLngs(ui.rpts); else drawDraft();
+  });
+  const end = (e) => {
+    fingers.delete(e.pointerId);
+    if (!stroke || e.pointerId !== stroke.id) return;
+    if (stroke.moved) { strokeEnd = Date.now(); const u = document.getElementById('mapui'); if (u) u.innerHTML = vMap(); } else ui.rstk.pop();   // 動かさなかったときは、タップとして扱う
+    stroke = null;
+  };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+}
 function drawHere() { if (!map || !here) return; hereLayer.clearLayers(); L.circle([here.lat, here.lon], { radius: here.acc, color: '#1F5FA8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(hereLayer); L.marker([here.lat, here.lon], { interactive: false, icon: icon('<span class="heredot"></span>') }).addTo(hereLayer); }
 let hereTry = 0;
 function startHere(low) {
@@ -506,7 +541,7 @@ const act = {
   czin() { ui.cz = Math.max(0, ui.cz - 1); chkRight(); }, czout() { ui.cz = Math.min(CZ.length - 1, ui.cz + 1); chkRight(); },
   approver(el) { const m = member(el.dataset.n); m.approver = !m.approver; log(m.name + (m.approver ? ' に参加の許可を任せた' : ' の参加の許可を取り消し')); toast(m.name + (m.approver ? ' が参加を許可できるようになりました' : ' は参加を許可できなくなりました')); },
   minfo(el) { ui.sheet = { k: 'member', n: el.dataset.n }; },
-  menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; },
+  menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; ui.rstk = []; },
   markplace(el) { ui.place = { mark: el.dataset.v }; ui.toast = ''; ui.sheet = { k: 'how', pl: ui.place }; },
   howtap() { ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
   howhere() { if (here) return ui.place === 'trap' ? act.placehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
@@ -514,11 +549,12 @@ const act = {
   addmarkdef() { const n = val('newmarkdef'); if (!n) return; S.markDefs.push({ id: uid(), label: n, ch: n.slice(0, 1) }); log('地図記号「' + n + '」を追加'); },
   savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), color: ui.mcol || '', by: S.me }); ui.mcol = ''; log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
   delmark(el) { S.marks = S.marks.filter((m) => m.id !== el.dataset.v); log('地図記号を消した'); ui.sheet = null; },
-  routestart() { ui.place = 'route'; ui.rpts = []; ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、道筋の点を順にタップしてください'); },
-  routeundo() { ui.rpts.pop(); },
-  routedone() { if (ui.rpts.length < 2) return fail('2点以上タップしてください'); S.routes.push({ id: uid(), name: '', by: S.me, pts: ui.rpts.slice() }); log('歩く道筋を追加'); ui.place = null; ui.rpts = []; },
+  routestart() { ui.place = 'route'; ui.rpts = []; ui.rstk = []; ui.free = true; ui.sheet = null; toast('指でなぞると線が引けます。地図を動かすときは「地図を動かす」を押すか、2本指で操作します'); },
+  routeundo() { if (ui.rstk.length) ui.rpts.length = ui.rstk.pop(); else ui.rpts.pop(); },
+  routemode() { ui.free = !ui.free; },
+  routedone() { if (ui.rpts.length < 2) return fail(ui.free ? '指でなぞって線を描いてください' : '2点以上タップしてください'); const st = Math.ceil(ui.rpts.length / 300); S.routes.push({ id: uid(), name: '', by: S.me, pts: ui.rpts.filter((p, i) => i % st === 0 || i === ui.rpts.length - 1) }); log('歩く道筋を追加'); ui.place = null; ui.rpts = []; ui.rstk = []; },
   delroute(el) { S.routes = S.routes.filter((r) => r.id !== el.dataset.v); log('歩く道筋を消した'); ui.sheet = null; },
-  placecancel() { ui.place = null; ui.rpts = []; },
+  placecancel() { ui.place = null; ui.rpts = []; ui.rstk = []; },
   fitall() { ui.sheet = null; ui.pin = null; ui.trap = null; if (map) fitAll(); },
   markhere() { if (!here) return; ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
   placehere() { if (!here) return; ui.sheet = { k: 'newtrap', lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
