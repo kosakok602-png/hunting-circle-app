@@ -54,13 +54,13 @@ function syncDiff() {
   });
   SY.base = cur; sySave();
 }
-let syBusy = false, syTimer = null;
+let syBusy = false, syTimer = null, syErr = '';
 function syncSoon(ms) { clearTimeout(syTimer); syTimer = setTimeout(syncNow, ms === undefined ? 1200 : ms); }
 function syncAfterSave() { if (!API || !SY.token) return; syncDiff(); syncUI(); if (SY.out.length) syncSoon(); }
 function syncUI() {
   const el = document.getElementById('syncbar'); if (!el) return;
   const n = SY.out.length, off = navigator.onLine === false;
-  el.textContent = n ? (off ? '圏外 ・ ' : '') + '未送信 ' + n + '件（つながると自動で送ります）' : off ? '圏外' : '';
+  el.textContent = (n ? (off ? '圏外 ・ ' : '') + '未送信 ' + n + '件（つながると自動で送ります）' : off ? '圏外' : '') + (syErr && !off ? (n ? ' ・ ' : '') + '送受信エラー：' + syErr : '');
   el.style.display = API && SY.token && el.textContent ? '' : 'none';
 }
 function syncNow() {
@@ -72,6 +72,7 @@ function syncNow() {
     syBusy = false;
     if (r.err === 'auth') { SY.token = ''; SY.status = ''; S.me = null; sySave(); save(); render(); return; }
     if (r.err) throw new Error(r.err);
+    syErr = '';
     if (r.pending || r.out) { SY.status = r.out ? 'out' : 'pending'; sySave(); render(); return; }
     SY.status = 'ok';
     SY.out = SY.out.filter((o) => !sent.some((x) => x.k === o.k && x.t === o.t));
@@ -87,7 +88,7 @@ function syncNow() {
     }
     syncDiff(); sySave(); syncUI();
     if (SY.out.length) syncSoon(first ? 0 : 1500);
-  }).catch(() => { syBusy = false; syncUI(); });
+  }).catch((e) => { syBusy = false; syErr = String((e && e.message) || e).slice(0, 80); syncUI(); });
 }
 // 登録の画面（スプレッドシートにつないだとき）
 function vCode() {

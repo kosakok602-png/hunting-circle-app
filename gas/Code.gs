@@ -6,6 +6,8 @@ var NORM = function (s) { return String(s).normalize('NFKC').replace(/\s/g, '').
 // スプレッドシートの「拡張機能」から開いた場合は空のままで動きます。
 // script.new から作った場合は、スプレッドシートのURLの /d/ と /edit のあいだの文字を入れてください。
 var SHEET_ID = '';
+// true のあいだは、登録した人を許可なしでそのまま参加させます。許可制に戻すときは false にします。
+var AUTO_APPROVE = true;
 function ss_() { return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActive(); }
 function sheet_(name, head) {
   var ss = ss_(), s = ss.getSheetByName(name);
@@ -76,7 +78,7 @@ var API_ = {
     var d = data_();
     if (!get_(d, 'members/' + nick)) {
       var first = true; for (var k in d.idx) if (k.indexOf('members/') === 0) { var x = get_(d, k); if (x && !x.pending) first = false; }
-      var me = { name: nick, role: first ? '代表' : '', attrs: {} }; if (!first) me.pending = true;   // 最初の1人が代表になる
+      var me = { name: nick, role: first ? '代表' : '', attrs: {} }; if (!first && !AUTO_APPROVE) me.pending = true;   // 最初の1人が代表になる
       put_(d, 'members/' + nick, JSON.stringify(me), Date.now(), nick); flush_(d);
     }
     return { token: token, nick: nick };
@@ -94,7 +96,10 @@ var API_ = {
     if (!nick) return { err: 'auth' };
     var d = data_(), me = get_(d, 'members/' + nick);
     if (!me) return { out: true };
-    if (me.pending) return { pending: true };
+    if (me.pending) {
+      if (!AUTO_APPROVE) return { pending: true };
+      delete me.pending; put_(d, 'members/' + nick, JSON.stringify(me), Date.now(), nick); flush_(d);   // 許可待ちだった人もそのまま入れる
+    }
     var now = Date.now(), n = 0, ops = q.ops || [];
     for (i = 0; i < ops.length; i++) { var o = ops[i]; if (typeof o.k !== 'string' || !o.k) continue; if (put_(d, o.k, o.v == null ? '' : String(o.v), Math.min(Number(o.t) || now, now + 60000), nick)) n++; }
     if (n) { flush_(d); try { views_(d); } catch (err) { /* 表の書き直しに失敗しても、データは保存済み */ } }
