@@ -105,6 +105,7 @@ if (!S.marks) { S.marks = []; S.routes = []; S.markDefs = seed().markDefs; }
 if (!S.markDefs.some((d) => d.id === 'base')) S.markDefs.unshift({ id: 'base', label: '拠点', ch: '拠' });
 if (!S.leadRoles) S.leadRoles = ['代表', '副代表'];
 if (!S.fbOpen) S.fbOpen = 0;
+if (!S.links) S.links = { sheet: '', doc: '' };
 if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
 S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
 function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
@@ -153,7 +154,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-53';
+const VER = '12/28-54';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -287,12 +288,15 @@ function vAssign() {
   return h;
 }
 // 設定は、内容ごとにまとめて表示する。見出しを押すと、その中身が開く
-const SET_G = [['acct', 'アカウント', '名前・メールアドレス・ログイン', ['ニックネーム', 'メールアドレス', '共有']], ['mem', 'メンバー・役職', '参加の申請・役職・代表の引き継ぎ', ['参加の申請', '役職', '代表を引き継ぐ', '試用のための切り替え']], ['season', '猟期', '期間・過去の記録', ['猟期', '過去の猟期の記録']], ['trap', '罠・地図', '罠の種類・位置情報', ['罠の種類', '位置情報']], ['app', 'アプリ', '要望の受け渡し・変更の履歴・版', []]];
+const SET_G = [['acct', 'アカウント', '名前・メールアドレス・ログイン', ['ニックネーム', 'メールアドレス', '共有']], ['mem', 'メンバー・役職', '参加の申請・役職・代表の引き継ぎ', ['参加の申請', '役職', '代表を引き継ぐ', '試用のための切り替え']], ['season', '猟期', '期間・過去の記録', ['猟期', '過去の猟期の記録']], ['trap', '罠・地図', '罠の種類・位置情報', ['罠の種類', '位置情報']], ['link', 'スプレッドシート・ドキュメント', 'サークルのファイルを開く', ['\u0000']], ['app', 'アプリ', '要望の受け渡し・変更の履歴・版', []]];
 function vSet() {
   let raw = vSet0(); raw = raw.slice(0, raw.lastIndexOf('</div>'));
   const parts = raw.split(/(?=<h2[ >])/).slice(1), by = {}; SET_G.forEach((g) => { by[g[0]] = ''; });
   const mail = typeof SY !== 'undefined' && SY.email ? SY.email : '';
-  parts.forEach((p) => { const t = (p.match(/<h2[^>]*>([^<]*)/) || [])[1] || '', g = SET_G.find((x) => x[3].some((k) => t.indexOf(k) === 0)) || SET_G[4]; by[g[0]] += p; if (t === 'ニックネーム') by.acct += '<h2>メールアドレス</h2><p class="sub" style="margin:0">' + (mail ? '<b style="color:#1A1A1A;font-size:15px;word-break:break-all">' + esc(mail) + '</b><br>' : '') + '本人確認用です。ほかの人には見えません。' + (API ? '変えるときは、下の「ログインし直す」から別のメールアドレスで登録します（別の人として扱われます）。' : '試用中は保存していません。') + '</p>'; });
+  parts.forEach((p) => { const t = (p.match(/<h2[^>]*>([^<]*)/) || [])[1] || '', g = SET_G.find((x) => x[3].some((k) => t.indexOf(k) === 0)) || SET_G[SET_G.length - 1]; by[g[0]] += p; if (t === 'ニックネーム') by.acct += '<h2>メールアドレス</h2><p class="sub" style="margin:0">' + (mail ? '<b style="color:#1A1A1A;font-size:15px;word-break:break-all">' + esc(mail) + '</b><br>' : '') + '本人確認用です。ほかの人には見えません。' + (API ? '変えるときは、下の「ログインし直す」から別のメールアドレスで登録します（別の人として扱われます）。' : '試用中は保存していません。') + '</p>'; });
+  const lk = S.links || {}, lead = isLead(), gl = (u) => /^https:\/\/(docs|drive)\.google\.com\//.test(u || '');
+  by.link = '<p class="sub" style="margin:8px 0 0">サークルで使っているファイルを開きます。開けるのは、そのファイルを見る権限をもらっている人だけです。</p><div class="row wrap" style="margin-top:8px">' + (gl(lk.sheet) ? '<a class="btn" href="' + esc(lk.sheet) + '" target="_blank" rel="noopener">スプレッドシートを開く ›</a>' : '') + (gl(lk.doc) ? '<a class="btn" href="' + esc(lk.doc) + '" target="_blank" rel="noopener">ドキュメントを開く ›</a>' : '') + '</div>' + (!gl(lk.sheet) && !gl(lk.doc) ? '<p class="note" style="margin:0">まだ登録されていません。' + (lead ? '下の欄にURLを入れてください。' : '代表か、役職を付けられる人が登録できます。') + '</p>' : '') +
+    (lead ? '<h2>リンクを登録する</h2><p class="sub">Googleスプレッドシート・ドキュメントで「共有」→「リンクをコピー」したものを貼ります。</p><input class="inp" id="lksheet" style="margin-bottom:8px" value="' + esc(lk.sheet || '') + '" placeholder="スプレッドシートのURL" aria-label="スプレッドシートのURL"><input class="inp" id="lkdoc" style="margin-bottom:8px" value="' + esc(lk.doc || '') + '" placeholder="ドキュメント（写真など）のURL" aria-label="ドキュメントのURL"><button class="btn s" data-a="savelinks">リンクを保存</button><p class="note">登録したURLは、ログインした全員に共有されます。会員のメールアドレスが入ったシートは、見せたい人だけに共有してください。</p>' : '');
   by.app += '<h2>版</h2><p class="sub" style="margin:0">' + VER + '（新しい版は自動で入ります）</p>';
   const wait = S.members.filter((m) => m.pending).length, open = ui.setg === undefined ? 'acct' : ui.setg;
   return '<div class="pad"><h1>設定</h1><p class="sub">見出しを押すと、中身が開きます。</p>' + SET_G.map((g) => { const on = open === g[0]; return '<div class="sg' + (on ? ' on' : '') + '"><button class="sgh" data-a="setg" data-v="' + g[0] + '" aria-expanded="' + on + '"><span><b>' + g[1] + (g[0] === 'mem' && wait ? '<i>申請 ' + wait + '</i>' : '') + '</b><small>' + g[2] + '</small></span><span class="cv" aria-hidden="true">' + (on ? '－' : '＋') + '</span></button>' + (on ? '<div class="sgb">' + by[g[0]] + '</div>' : '') + '</div>'; }).join('') + '</div>';
@@ -328,7 +332,7 @@ function vMap() {
   const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? (ui.free ? '道筋：指でなぞって描く' : '道筋：タップで点を足す（' + ui.rpts.length + '点）') : pl && pl.move ? 'タップで新しい場所を決める' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
   return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl && pl.move && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="movehere">現在地にする</button>' : '') + (pl === 'trap' || (pl && (pl.mark || pl.move)) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
     (ui.hunt ? '<div class="mleg"><b>狩猟マップ（千葉県・南部）</b><span><i style="background:#F4B6B0"></i>鳥獣保護区</span><span><i style="background:#A9C4E8"></i>銃の禁止区域</span><span><i style="background:#F6E3A8"></i>鉛弾の禁止</span><span class="n">境界は目安です。正確な範囲は県の位置図で確かめてください。</span></div>' : '') +
-    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb' + (ui.hunt ? ' on' : '') + '" data-a="hunt" aria-pressed="' + !!ui.hunt + '">狩猟<br>マップ</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
+    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb" style="font-size:10.5px" data-a="geo" aria-label="ジオグラフィカを開く">ジオグラ<br>フィカ</button><button class="rb' + (ui.hunt ? ' on' : '') + '" data-a="hunt" aria-pressed="' + !!ui.hunt + '">狩猟<br>マップ</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
 // 狩猟マップ：千葉県が公開している鳥獣保護区等位置図（南部地区）を、地図に合わせて切り出したもの
@@ -481,6 +485,7 @@ function vSheet() {
       s.people.map((p, i) => { const hit = ms.find((m) => norm(m.name) === norm(p.name)), n = p.dates.filter(inSeason).length; return '<div class="row" style="flex:none;gap:8px"><span style="flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name) + ' <span style="color:#666;font-size:12px">' + n + '日</span></span><select class="inp" data-c="jmap" id="jm_' + i + '" style="flex:none;width:150px" aria-label="' + esc(p.name) + ' はだれか"><option value="">入れない</option>' + ms.map((m) => '<option' + (m === hit ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></div>'; }).join('') +
       '<button class="btn p" style="flex:none" data-a="jgo">参加表に入れる</button><p class="note" style="margin:0">猟期の中の日だけ入ります（合わせて ' + tot + ' マス）。今ある参加の印は消しません。表の名前は、この画面を閉じると残りません。</p>';
   }
+  if (s.k === 'geo') return hd('ジオグラフィカを開く') + '<p style="font-size:15px;line-height:1.7;margin:0">ジオグラフィカが自動で開かなかった場合は、ホーム画面からジオグラフィカを開いてください。<br><br>罠や目印をジオグラフィカに渡すときは、下のボタンでファイルを書き出し、出てきた共有の画面でジオグラフィカを選びます。</p><button class="btn p" style="flex:none" data-a="gpxout" data-v="gpx">罠・目印をジオグラフィカへ渡す（GPX）</button>';
   if (s.k === 'info') return hd(esc(s.t)) + '<p style="white-space:pre-line;font-size:15px;line-height:1.7;margin:0">' + esc(s.b) + '</p>';
   if (s.k === 'text') return hd('要望（長押しでコピー）') + '<textarea class="inp" style="height:200px;padding:10px" readonly>' + esc(s.t) + '</textarea>';
   if (s.k === 'lochelp') {
@@ -635,6 +640,8 @@ const act = {
   },
   hunt() { ui.hunt = !ui.hunt; ui.toast = ''; if (ui.hunt && map && !map.getBounds().intersects([[34.83, 139.74], [35.51, 140.45]])) toast('狩猟マップは千葉県の南部だけ入っています'); },
   setg(el) { ui.setg = ui.setg === el.dataset.v || (ui.setg === undefined && el.dataset.v === 'acct') ? '' : el.dataset.v; },
+  savelinks() { const a = val('lksheet'), b = val('lkdoc'), ok = (u) => !u || /^https:\/\/(docs|drive)\.google\.com\//.test(u); if (!ok(a) || !ok(b)) return fail('https://docs.google.com/ で始まるURLを入れてください'); S.links = { sheet: a, doc: b }; log('スプレッドシート・ドキュメントのリンクを変更'); toast('リンクを保存しました'); },
+  geo() { ui.toast = ''; const t0 = Date.now(); try { location.href = 'geographica://'; } catch (e) { /* 開けない端末 */ } setTimeout(() => { if (document.visibilityState === 'visible' && Date.now() - t0 < 4000) { ui.sheet = { k: 'geo' }; render(); } }, 1600); },
   jimp() { ui.sheet = { k: 'jimp', step: 1 }; ui.toast = ''; },
   jread() { joinRead(val('jtxt')); },
   jgo() {
