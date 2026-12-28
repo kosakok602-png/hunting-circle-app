@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-37';
+const VER = '12/28-38';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -633,10 +633,14 @@ const act = {
     if (u) {
       if (!/^https:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)\//.test(u)) return done([], 'Googleマップのリンクを入れてください');
       if (!API || !SY.token) return done([], 'このリンクからは場所を読み取れませんでした。座標か住所を入れてください');
-      api({ a: 'resolve', token: SY.token, url: u }).then((r) => { const k = coordsIn(r.url || '');   // ページの中身から拾った座標は見る人の地域になることがあるので使わない
+      api({ a: 'resolve', token: SY.token, url: u }).then((r) => {
+        if (r.err && /permission|権限|UrlFetch|Authoriz|承認/i.test(r.err)) return done([], 'リンクを調べる許可が、スプレッドシート側のスクリプトにまだ出ていません。\n\n代表の方へ：script.google.com でプロジェクトを開き、上の欄で doGet を選んで「実行」を押し、出てきた画面で許可してください。');
+        if (r.err === 'auth') return done([], 'ログインし直してから、もう一度試してください');
+        if (r.err && r.err !== '不明な操作です') return done([], 'リンクを調べられませんでした（' + String(r.err).slice(0, 80) + '）。座標か住所を入れてください');
+        const k = coordsIn(r.url || '');   // ページの中身から拾った座標は見る人の地域になることがあるので使わない
         const words = k ? [] : placeWords(r.url || '');
         if (words.length) { s.info = 'このリンクには座標が入っていなかったので、リンクの中の名前・住所（' + words[0].slice(0, 30) + '）から候補を出しました。合うものを選んでください。'; return gsiSearch(words).then((res) => done(res, 'リンクの中の住所（' + words[0].slice(0, 30) + '）では見つかりませんでした。Googleマップで場所を長押しして出る数字（座標）をコピーして、貼り付けてください')); }
-        done(k ? [{ title: 'Googleマップの場所', lat: +k[0], lon: +k[1], exact: true }] : [], r.err === '不明な操作です' ? 'このリンク（短い形）は、まだ読み取れません。スプレッドシート側のスクリプトの更新が必要です。\n\n今すぐ使う方法：Googleマップで場所を長押し → 画面に出る数字（例：35.2075, 140.0325）をタップしてコピー → ここに貼り付けます。' : 'このリンクからは場所を読み取れませんでした。座標か住所を入れてください'); }).catch(() => done([], '電波のよい所でもう一度試してください'));
+        done(k ? [{ title: 'Googleマップの場所', lat: +k[0], lon: +k[1], exact: true }] : [], r.err === '不明な操作です' ? 'このリンク（短い形）は、まだ読み取れません。スプレッドシート側のスクリプトの更新が必要です。\n\n今すぐ使う方法：Googleマップで場所を長押し → 画面に出る数字（例：35.2075, 140.0325）をタップしてコピー → ここに貼り付けます。' : 'このリンクからは場所を読み取れませんでした（転送先：' + String(r.url || 'なし').replace(/^https?:\/\//, '').slice(0, 60) + '）。座標か住所を入れてください'); }).catch(() => done([], '電波のよい所でもう一度試してください'));
       return;
     }
     gsiSearch([q]).then((res) => done(res)).catch(() => done([], '検索できませんでした。電波のよい所でもう一度試してください'));
