@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-29';
+const VER = '12/28-30';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -398,6 +398,7 @@ function vSheet() {
     const las = liveAreas();
     return hd('罠を設置') + (las.length ? '<div class="row"><select class="inp" id="tarea" aria-label="罠場">' + las.map((a) => '<option value="' + a.id + '"' + (a.id === nearArea(s.lat, s.lon) ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div><div class="row"><input class="inp" id="tareanew" maxlength="10" placeholder="新しい罠場を作るときだけ、名前を入れる" aria-label="新しい罠場の名前"></div>' : '<div class="row"><input class="inp" id="tareanew" maxlength="10" placeholder="罠場（グループ）の名前　例：罠場A" aria-label="罠場の名前"></div>') + '<div class="row"><select class="inp" id="ttype" aria-label="罠の種類">' + S.types.map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select></div><div class="row"><input class="inp" id="tnote" placeholder="メモ（目印など）" aria-label="メモ"></div><p class="note"><b style="color:#B3261E">⚠ メモに実名は書かない</b><br>名前は「罠場名-番号」で自動で付きます。<br>設置者は「' + esc(S.me) + '」、設置日は今日で記録し、見回り表の今日のマスに「設置」が入ります。</p><button class="btn p" data-a="savetrap">この場所に設置する</button>';
   }
+  if (s.k === 'info') return hd(esc(s.t)) + '<p style="white-space:pre-line;font-size:15px;line-height:1.7;margin:0">' + esc(s.b) + '</p>';
   if (s.k === 'text') return hd('要望（長押しでコピー）') + '<textarea class="inp" style="height:200px;padding:10px" readonly>' + esc(s.t) + '</textarea>';
   if (s.k === 'lochelp') {
     const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), chrome = /CriOS|Chrome/.test(ua), br = chrome ? 'Chrome' : 'Safari';
@@ -573,8 +574,12 @@ const act = {
     const g = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="hunting-circle-app" xmlns="http://www.topografix.com/GPX/1/1">\n' +
       S.traps.filter((t) => !t.gone && t.lat).map((t) => w(t.lat, t.lon, t.name, '罠')).concat(S.marks.map((m) => { const d = S.markDefs.find((k) => k.id === m.kind) || { label: '記号' }; return w(m.lat, m.lon, m.note || d.label, d.label); })).join('\n') + '\n' +
       S.routes.map((r) => '<trk><name>' + x(r.name || '道筋') + '</name><trkseg>' + r.pts.map((p) => '<trkpt lat="' + p[0] + '" lon="' + p[1] + '"/>').join('') + '</trkseg></trk>').join('\n') + '\n</gpx>\n';
-    const name = 'wana-' + D(0) + '.gpx', dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([g], { type: 'application/gpx+xml' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('ファイルを保存しました。ジオグラフィカで開いてください'); render(); };
-    try { const f = new File([g], name, { type: 'application/gpx+xml' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: name }).catch(() => {}); return; } } catch (e) { /* 共有できない端末は保存する */ }
+    const name = 'wana-' + D(0) + '.gpx', dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([g], { type: 'application/gpx+xml' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); render(); };
+    try {
+      const f = ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream'].map((t) => new File([g], name, { type: t })).find((x) => navigator.canShare && navigator.canShare({ files: [x] }));
+      if (f) { navigator.share({ files: [f], title: name }).then(() => {}, (e) => { if (e && e.name !== 'AbortError') dl(); }); return; }
+    } catch (e) { /* 共有できない端末は保存する */ }
+    ui.sheet = { k: 'info', t: 'ファイルを保存しました', b: 'このブラウザからは、ジオグラフィカへ直接渡せませんでした。保存した「' + name + '」を、次のどちらかで開いてください。\n\n・画面に出る「ダウンロード完了」の通知をタップし、開くアプリにジオグラフィカを選ぶ\n・「ファイル」アプリでこのファイルを長押しし、「共有」からジオグラフィカを選ぶ' };
     dl();
   },
   refresh() { toast('更新しています…'); Promise.resolve(syncNow()).then(() => { ui.toast = (typeof syErr !== 'undefined' && syErr) ? '更新できませんでした。電波のよい所でもう一度押してください' : '更新しました'; render(); setTimeout(() => { ui.toast = ''; ui.keep = true; render(); }, 2500); checkVer(); }); },
@@ -661,10 +666,10 @@ function gpxParse(txt) {
   });
   return { marks: marks, routes: routes };
 }
-function gpxIn(file) {
-  const r = new FileReader();
-  r.onload = () => {
-    let g; try { g = gpxParse(String(r.result)); } catch (e) { g = { marks: [], routes: [] }; }
+function gpxIn(file) { const r = new FileReader(); r.onload = () => gpxText(String(r.result)); r.readAsText(file); }
+function gpxText(txt) {
+  {
+    let g; try { g = gpxParse(txt); } catch (e) { g = { marks: [], routes: [] }; }
     const near = (a, b) => Math.abs(a.lat - b.lat) < 0.00005 && Math.abs(a.lon - b.lon) < 0.00005, thin = (pts) => { const st = Math.ceil(pts.length / 200); return pts.filter((p, i) => i % st === 0 || i === pts.length - 1).map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]); };
     let nm = 0, nr = 0, skip = 0;
     g.marks.forEach((m) => { if (S.marks.concat(S.traps.filter((t) => !t.gone && t.lat)).some((x) => near(x, m))) { skip++; return; } S.marks.push({ id: uid(), kind: 'fork', lat: +m.lat.toFixed(6), lon: +m.lon.toFixed(6), note: m.note.slice(0, 20), color: '', by: S.me }); nm++; });
@@ -672,8 +677,11 @@ function gpxIn(file) {
     ui.sheet = null;
     if (nm || nr) { log('ファイルから記号' + nm + '件・道筋' + nr + '件を取り込み'); toast('取り込みました：記号 ' + nm + '件、道筋 ' + nr + '件' + (skip ? '（同じ場所の ' + skip + '件は飛ばしました）' : '')); } else toast(skip ? 'すべて取り込み済みでした' : '取り込めるマーカーや道筋が見つかりませんでした');
     save(); render(); if (nm || nr) setTimeout(() => { if (map) fitAll(); }, 300);
-  };
-  r.readAsText(file);
+  }
+}
+// ほかのアプリの「共有」からこのアプリへ送られたファイルを受け取る（ホーム画面に追加した Android で使える）
+if (/[?&]shared=1/.test(location.search) && window.caches) {
+  caches.open('inbox-v1').then((c) => c.match('shared-file').then((r) => { if (!r) return; c.delete('shared-file'); return r.text().then((t) => { history.replaceState(null, '', location.pathname); const go = () => { if (S.me && typeof ui !== 'undefined') { ui.tab = 'map'; gpxText(t); } else setTimeout(go, 500); }; setTimeout(go, 800); }); })).catch(() => {});
 }
 document.addEventListener('change', (e) => {
   const t = e.target;
