@@ -26,6 +26,7 @@ function seed() {
       { name: 'うりぼう', role: '', attrs: { license: true, reg: true } },
     ],
     roles: ['代表', '副代表', '会計'],
+    leadRoles: ['代表', '副代表'],
     attrDefs: [
       { id: 'car', label: '自車を出せる', mark: '車', color: '#C0392B' },
       { id: 'license', label: '運転免許がある', mark: '免', color: '#F2C94C' },
@@ -102,6 +103,7 @@ if (!S.season.name) S.season.name = '今の猟期';
 if (!S.archive) S.archive = [];
 if (!S.marks) { S.marks = []; S.routes = []; S.markDefs = seed().markDefs; }
 if (!S.markDefs.some((d) => d.id === 'base')) S.markDefs.unshift({ id: 'base', label: '拠点', ch: '拠' });
+if (!S.leadRoles) S.leadRoles = ['代表', '副代表'];
 if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
 S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
 function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
@@ -127,8 +129,10 @@ const tableTraps = (aid, first) => S.traps.filter((t) => t.area === aid && (!t.g
 const inSeason = (d) => d >= S.season.start && d <= S.season.end;
 const myRole = () => (member(S.me) || {}).role;
 const isRep = () => myRole() === '代表';
-const canApprove = (m) => { m = m || member(S.me); return !!m && (m.role === '代表' || m.role === '副代表' || !!m.approver); };
-const isLead = () => myRole() === '代表' || myRole() === '副代表';
+// 役職を付けたり増やしたりできる役職（代表はいつでもできる）
+const leadRole = (r) => r === '代表' || (!!r && (S.leadRoles || []).includes(r));
+const canApprove = (m) => { m = m || member(S.me); return !!m && (leadRole(m.role) || !!m.approver); };
+const isLead = () => leadRole(myRole());
 const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
 function seasonLine() { const t = D(0), p = S.season.name + ' ' + md(S.season.start) + '〜' + md(S.season.end); if (t < S.season.start) return p + ' ・ 開始まで' + dayDiff(t, S.season.start) + '日'; if (t > S.season.end) return p + ' ・ 終了しました'; return p + ' ・ あと' + dayDiff(t, S.season.end) + '日'; }
 const marks = (m) => S.attrDefs.filter((a) => m.attrs[a.id]).map((a) => a.mark).join(' ');
@@ -148,7 +152,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-20';
+const VER = '12/28-21';
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function browserNote() {
@@ -263,10 +267,12 @@ function vSet() {
   if (rep) h += '<div class="row wrap"><input class="inp" type="date" id="ps" value="' + S.season.start + '" aria-label="開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="pe" value="' + S.season.end + '" aria-label="終了日" style="flex:none;width:150px"><button class="btn s" style="height:44px" data-a="saveseason">期間を変える</button></div>' +
     (ui.ns ? '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>次の猟期を始める</b><p class="note" style="margin:0">今の猟期を締めて、新しい猟期を始めます。<br>・残すもの：罠の位置の記録（過去の猟期として見られます）、罠場、メンバー、役職、見回りの項目、アプリへの要望<br>・空にするもの：見回りチェック、参加表、振り分け、ToDo、買い物リスト、地図上の罠</p><input class="inp" id="nsn" maxlength="12" placeholder="次の猟期の名前（例：令和9年度）" aria-label="次の猟期の名前" style="flex:none"><div class="row wrap"><input class="inp" type="date" id="nss" value="' + D(0) + '" aria-label="次の猟期の開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="nse" value="' + D(60) + '" aria-label="次の猟期の終了日" style="flex:none;width:150px"></div><div class="row wrap"><button class="btn warn" data-a="ns2">今の猟期を締めて始める</button><button class="btn" data-a="ns0">やめる</button></div></div>' : '<button class="btn s" style="margin-top:10px" data-a="ns1">次の猟期を始める…</button>');
   if (S.archive.length) h += '<h2>過去の猟期の記録</h2>' + S.archive.map((a) => '<div class="log" style="font-size:14px;color:#1A1A1A">' + esc(a.name) + '（' + md(a.start) + '〜' + md(a.end) + '） ・ 罠の位置 ' + a.traps.length + '基</div>').join('') + '<p class="note">罠の位置は、罠場の地図の「前期の罠」ボタンで見られます。</p>';
-  h += '<h2>役職</h2><p class="sub">役職を付けられるのは代表と副代表です。' + 'あなたの役職：<b>' + (esc(myRole()) || 'なし') + '</b>' + (lead ? '' : '（見るだけです）') + '</p>' + actives().filter((m) => m.role).map((m) => '<div class="row" style="min-height:48px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span>' + (m.role === '代表' || !lead ? '<span style="font-size:14px;font-weight:700">' + (esc(m.role) || '<span style="color:#888;font-weight:400">なし</span>') + '</span>' : '<select class="inp" style="flex:none;width:140px;height:40px" data-c="role" data-n="' + esc(m.name) + '" aria-label="' + esc(m.name) + 'の役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>') + '</div>').join('');
+  h += '<h2>役職</h2><p class="sub">役職を付けたり増やしたりできるのは：' + esc(S.roles.filter(leadRole).join('、')) + '。' + 'あなたの役職：<b>' + (esc(myRole()) || 'なし') + '</b>' + (lead ? '' : '（見るだけです）') + '</p>' + actives().filter((m) => m.role).map((m) => '<div class="row" style="min-height:48px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span>' + (m.role === '代表' || !lead ? '<span style="font-size:14px;font-weight:700">' + (esc(m.role) || '<span style="color:#888;font-weight:400">なし</span>') + '</span>' : '<select class="inp" style="flex:none;width:140px;height:40px" data-c="role" data-n="' + esc(m.name) + '" aria-label="' + esc(m.name) + 'の役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>') + '</div>').join('');
   const noRole = actives().filter((m) => !m.role);
   if (lead) h += '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>ほかの人に役職を付ける</b>' + (noRole.length ? '<div class="row"><select class="inp" id="rolewho" aria-label="役職を付ける人">' + noRole.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><select class="inp" id="rolewhat" aria-label="付ける役職">' + S.roles.filter((r) => r !== '代表').map((r) => '<option>' + esc(r) + '</option>').join('') + '</select></div><button class="btn p" data-a="giverole">この役職を付ける</button>' : '<p class="note" style="margin:0">役職のない人がいません。</p>') + '<p class="note" style="margin:0">外すときや変えるときは、上の一覧で選び直します。代表を替えるときは、下の「代表を引き継ぐ」を使います。</p></div>';
-  if (lead) h += '<div class="row" style="margin-top:10px"><input class="inp" id="newrole" placeholder="役職を増やす（例：車両係）" aria-label="新しい役職"><button class="btn s" style="height:44px" data-a="addrole">追加</button></div>';
+  if (lead) h += '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>役職の種類と権限</b><p class="note" style="margin:0">「できる」にした役職の人は、役職を付ける・増やす、参加の許可ができます。</p>' +
+    S.roles.map((r) => '<div class="row" style="justify-content:space-between;min-height:44px;border-bottom:1px solid #DDD"><span>' + esc(r) + '</span>' + (r === '代表' ? '<span style="font-size:14px;font-weight:700">できる（固定）</span>' : '<button class="btn s' + (leadRole(r) ? ' p' : '') + '" data-a="leadrole" data-v="' + esc(r) + '">' + (leadRole(r) ? 'できる' : 'できない') + '</button>') + '</div>').join('') +
+    '<div class="row"><input class="inp" id="newrole" maxlength="8" placeholder="役職を増やす（例：車両係）" aria-label="新しい役職"></div><label class="row" style="gap:10px;font-size:15px"><input type="checkbox" id="newrolelead" style="width:22px;height:22px"><span>この役職も、役職を付けたり増やしたりできる</span></label><button class="btn s" data-a="addrole">役職を追加</button></div>';
   if (rep) h += '<h2>代表を引き継ぐ</h2><p class="sub">代表は1人です。引き継ぐと、あなたは代表ではなくなります。</p>' + (ui.handover ? '<div class="row wrap"><button class="btn warn" data-a="hand2">' + esc(ui.handover) + ' に引き継ぐ</button><button class="btn" data-a="hand0">やめる</button></div>' : '<div class="row"><select class="inp" id="handto" aria-label="引き継ぐ相手">' + others.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="hand1">引き継ぐ</button></div>');
   else if (!API) h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
   h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button></div>' +
@@ -386,7 +392,7 @@ function vSheet() {
   }
   if (s.k === 'member') {
     const m = member(s.n), at = S.attrDefs.filter((a) => m.attrs[a.id]).map((a) => a.label);
-    return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && m.role !== '代表' && m.role !== '副代表' ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '');
+    return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && !leadRole(m.role) ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '');
   }
   if (s.k === 'menu') {
     return hd('記号・そのほか') + '<b style="font-size:14px">地図に記号を置く</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div>' +
@@ -540,7 +546,8 @@ const act = {
   delgrp(el) { const A = getAssign(ui.adate); A.groups = A.groups.filter((g) => g.id !== el.dataset.g); },
   decide() { const A = getAssign(ui.adate); A.done = true; log(md(ui.adate) + ' の振り分けを決定'); toast('決定しました。組に入った人のホーム「やること」に入ります'); },
   rename() { const n = val('rename'); if (!n || n === S.me) return; if (S.members.some((m) => m.name !== S.me && norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています'); const old = S.me; member(old).name = n; S.me = n; Object.values(S.join).forEach((j) => { if (j[old]) { j[n] = true; delete j[old]; } }); Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { g.members = g.members.map((x) => (x === old ? n : x)); })); toast('ニックネームを変えました'); },
-  addrole() { const n = val('newrole'); if (!n || S.roles.includes(n)) return; S.roles.push(n); log('役職「' + n + '」を追加'); },
+  addrole() { const n = val('newrole'), c = document.getElementById('newrolelead'); if (!n) return fail('役職の名前を入れてください'); if (S.roles.includes(n)) return fail('その役職はすでにあります'); S.roles.push(n); if (c && c.checked) S.leadRoles.push(n); log('役職「' + n + '」を追加' + (c && c.checked ? '（役職を付けられる）' : '')); },
+  leadrole(el) { const r = el.dataset.v; if (S.leadRoles.includes(r)) { if (myRole() === r) return fail('自分の役職の権限は外せません'); S.leadRoles = S.leadRoles.filter((x) => x !== r); } else S.leadRoles.push(r); log('役職「' + r + '」の権限を変更'); },
   addtype() { const n = val('newtype'); if (!n) return; S.types.push({ id: uid(), label: n, ch: n.slice(0, 1), shape: 'c' }); log('罠の種類「' + n + '」を追加'); },
   reset1() { ui.reset = true; }, reset0() { ui.reset = false; },
   reset2() { S = seed(); ui.tab = 'home'; ui.reset = false; },

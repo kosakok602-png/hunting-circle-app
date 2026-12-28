@@ -7,7 +7,7 @@ try { SY = Object.assign(SY, JSON.parse(localStorage.getItem(SKEY)) || {}); } ca
 if (!SY.token) { try { SY.token = sessionStorage.getItem('hc-tok') || ''; } catch (e) { /* 使えない環境 */ } }
 const sySave = () => { try { const o = Object.assign({}, SY); if (!SY.trust) { o.token = ''; sessionStorage.setItem('hc-tok', SY.token); } localStorage.setItem(SKEY, JSON.stringify(o)); } catch (e) { /* 保存できない環境 */ } };
 const api = (q) => fetch(API, { method: 'POST', body: JSON.stringify(q) }).then((r) => r.json());
-const ARR = ['members', 'areas', 'traps', 'marks', 'routes'], CFG = ['season', 'roles', 'opts', 'attrDefs', 'types', 'markDefs'];
+const ARR = ['members', 'areas', 'traps', 'marks', 'routes'], CFG = ['season', 'roles', 'leadRoles', 'opts', 'attrDefs', 'types', 'markDefs'];
 
 function flat(s) {
   const o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
