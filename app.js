@@ -148,14 +148,16 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
+const VER = '12/28-9';
+const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function vOnboard() {
   const mail = '<h2 style="margin-top:0">メールアドレス</h2><p class="sub">本人確認用。ほかの人には見えません。</p><div class="row"><input class="inp" id="mail" type="email" inputmode="email" autocomplete="email" placeholder="例：name@example.com" aria-label="メールアドレス"></div>';
   const tabs = API ? '<div class="seg" style="margin-bottom:16px"><button class="chip' + (ui.login ? '' : ' on') + '" data-a="logmode" data-v="">はじめて登録</button><button class="chip' + (ui.login ? ' on' : '') + '" data-a="logmode" data-v="1">登録済み（ログイン）</button></div>' : '';
-  if (API && ui.login) return '<div class="pad"><h1>ログイン</h1>' + tabs + mail + '<button class="btn p w" style="margin-top:16px" data-a="setme">確認コードを送る</button><p class="note" style="margin-top:16px">登録したときのメールアドレスを入れてください。届いた数字を入れると、同じニックネームで入れます。</p></div>';
+  if (API && ui.login) return '<div class="pad"><h1>ログイン</h1>' + tabs + mail + '<button class="btn p w" style="margin-top:16px" data-a="setme">確認コードを送る</button><p class="note" style="margin-top:16px">登録したときのメールアドレスを入れてください。届いた数字を入れると、同じニックネームで入れます。</p>' + verLine() + '</div>';
   return '<div class="pad"><h1>登録する</h1>' + tabs + NAME_WARN + mail +
     '<h2>ニックネーム</h2><p class="sub">ほかの人と同じ名前は使えません。</p><div class="row"><input class="inp" id="nick" maxlength="8" placeholder="例：たぬき" aria-label="ニックネーム"><button class="btn p" data-a="setme">登録する</button></div>' +
-    '<p class="note" style="margin-top:16px">登録後、代表などの許可で使えるようになります。' + (API ? '' : '<br>試作版：メールは送られず、保存もされません。') + '</p></div>';
+    '<p class="note" style="margin-top:16px">登録後、代表などの許可で使えるようになります。' + (API ? '' : '<br>試作版：メールは送られず、保存もされません。') + '</p>' + verLine() + '</div>';
 }
 function vPending() {
   return '<div class="pad"><h1>参加の許可を待っています</h1><p class="sub">「' + esc(S.me) + '」として登録しました。' + esc(S.season.name) + 'の代表や、許可を任された人が許可すると、アプリを使えるようになります。</p>' +
@@ -259,6 +261,7 @@ function vSet() {
   if (rep) h += '<h2>代表を引き継ぐ</h2><p class="sub">代表は1人です。引き継ぐと、あなたは代表ではなくなります。</p>' + (ui.handover ? '<div class="row wrap"><button class="btn warn" data-a="hand2">' + esc(ui.handover) + ' に引き継ぐ</button><button class="btn" data-a="hand0">やめる</button></div>' : '<div class="row"><select class="inp" id="handto" aria-label="引き継ぐ相手">' + others.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="hand1">引き継ぐ</button></div>');
   else if (!API) h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
   h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button></div>' +
+    verLine() +
     '<h2>変更の履歴</h2>' + (S.log.length ? S.log.slice(0, 20).map((l) => '<div class="log">' + new Date(l.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + esc(l.by) + '：' + esc(l.what) + '</div>').join('') : '<p class="sub">まだありません</p>') +
     (API ? '<h2>共有</h2><p class="sub">入力はスプレッドシートに保存され、全員に届きます。圏外のあいだはスマホにためて、つながると自動で送ります。' + (SY.out.length ? '未送信 ' + SY.out.length + '件。' : '') + '</p><div class="row wrap"><button class="btn s" data-a="syncnow">今すぐ更新</button><button class="btn s" data-a="relogin">ログアウト</button></div>' : '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>')) + '</div>';
   return h;
@@ -489,6 +492,7 @@ const act = {
   join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
   attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
   fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
+  update() { toast('最新版を取りに行きます…'); const go = () => { location.href = location.pathname + '?v=' + Date.now(); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); },
   logmode(el) { ui.login = !!el.dataset.v; ui.keep = true; },
   attredit() { ui.attrEdit = !ui.attrEdit; ui.attrDel = null; },
   newcol(el) { ui.newcol = el.dataset.v; ui.keep = true; },
