@@ -1,9 +1,11 @@
 // スプレッドシートとの送受信。圏外のあいだの変更はスマホにためておき、つながったら送る。
 const API = window.HC_API || '';
 const SKEY = 'hc-sync-v2';
-let SY = { token: '', email: '', nick: '', step: '', rev: 0, pulled: false, base: {}, out: [], status: '' };
+let SY = { token: '', trust: true, email: '', nick: '', step: '', rev: 0, pulled: false, base: {}, out: [], status: '' };
 try { SY = Object.assign(SY, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { /* 初回 */ }
-const sySave = () => { try { localStorage.setItem(SKEY, JSON.stringify(SY)); } catch (e) { /* 保存できない環境 */ } };
+// 「ログインしたままにする」を外した端末では、合言葉をタブを閉じるまでしか持たない
+if (!SY.token) { try { SY.token = sessionStorage.getItem('hc-tok') || ''; } catch (e) { /* 使えない環境 */ } }
+const sySave = () => { try { const o = Object.assign({}, SY); if (!SY.trust) { o.token = ''; sessionStorage.setItem('hc-tok', SY.token); } localStorage.setItem(SKEY, JSON.stringify(o)); } catch (e) { /* 保存できない環境 */ } };
 const api = (q) => fetch(API, { method: 'POST', body: JSON.stringify(q) }).then((r) => r.json());
 const ARR = ['members', 'areas', 'traps', 'marks', 'routes'], CFG = ['season', 'roles', 'opts', 'attrDefs', 'types', 'markDefs'];
 
@@ -91,6 +93,7 @@ function syncNow() {
 function vCode() {
   return '<div class="pad"><h1>確認コードを入れる</h1><p class="sub">' + esc(SY.email) + ' に6けたの数字を送りました。届かないときは、迷惑メールも見てください。</p>' +
     '<div class="row"><input class="inp" id="code" inputmode="numeric" maxlength="6" placeholder="6けたの数字" aria-label="確認コード"><button class="btn p" data-a="verify">確認</button></div>' +
+    '<label class="row" style="margin-top:14px;font-size:15px;gap:10px"><input type="checkbox" id="trust" checked style="width:22px;height:22px"><span>このスマホではログインしたままにする（約1か月。使っているあいだは延びます）</span></label><p class="note">ほかの人と共用のスマホやパソコンでは、チェックを外してください。</p>' +
     '<button class="btn s" style="margin-top:16px" data-a="relogin">メールアドレスからやり直す</button></div>';
 }
 function vWait() {
@@ -99,10 +102,11 @@ function vWait() {
 }
 function syncInit() {
   Object.assign(act, {
-    verify() { const c = val('code'); if (!c) return fail('確認コードを入れてください'); toast('確認しています…'); api({ a: 'verify', email: SY.email, code: c }).then((r) => { if (r.err) { toast(r.err); render(); return; } SY.token = r.token; SY.nick = r.nick; SY.step = ''; SY.rev = 0; SY.pulled = false; SY.base = {}; SY.out = []; S.me = r.nick; sySave(); save(); ui.toast = ''; render(); syncNow(); }).catch(() => { toast('つながりませんでした。電波を確かめてください'); render(); }); },
-    relogin() { SY = { token: '', email: '', nick: '', step: '', rev: 0, pulled: false, base: {}, out: [], status: '' }; S.me = null; sySave(); },
+    verify() { const c = val('code'), tr = document.getElementById('trust'); if (!c) return fail('確認コードを入れてください'); SY.trust = !tr || tr.checked; ui.keep = true; toast('確認しています…'); api({ a: 'verify', email: SY.email, code: c }).then((r) => { if (r.err) { toast(r.err); render(); return; } SY.token = r.token; SY.nick = r.nick; SY.step = ''; SY.rev = 0; SY.pulled = false; SY.base = {}; SY.out = []; S.me = r.nick; sySave(); save(); ui.toast = ''; render(); syncNow(); }).catch(() => { toast('つながりませんでした。電波を確かめてください'); render(); }); },
+    relogin() { try { sessionStorage.removeItem('hc-tok'); } catch (e) { /* 使えない環境 */ } SY = { token: '', trust: true, email: '', nick: '', step: '', rev: 0, pulled: false, base: {}, out: [], status: '' }; S.me = null; sySave(); },
     syncnow() { syncNow(); toast('更新しています…'); },
   });
+  if (!SY.token && S.me) { S.me = null; render(); }
   window.addEventListener('online', () => syncSoon(0)); window.addEventListener('offline', syncUI);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncSoon(0); });
   setInterval(() => { if (!document.hidden) syncNow(); }, 45000);

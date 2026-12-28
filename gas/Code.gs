@@ -36,6 +36,15 @@ function put_(d, k, json, t, by) {
 function flush_(d) { d.s.getRange(1, 1, d.v.length, 2).setNumberFormat('@'); d.s.getRange(1, 1, d.v.length, 5).setValues(d.v); }
 function get_(d, k) { var i = d.idx[k]; return i === undefined || !d.v[i][1] ? null : JSON.parse(d.v[i][1]); }
 
+// ログインの合言葉は、端末ごとに1つ。5台まで、最後に使ってから約1か月有効。
+var KEEP_MS = 35 * 24 * 3600 * 1000;
+function toks_(cell) {
+  var now = Date.now(), a = [];
+  String(cell || '').split('\n').forEach(function (l) { if (!l) return; var p = l.split('|'), exp = p[1] ? Number(p[1]) : now + KEEP_MS; if (exp > now) a.push([p[0], exp]); });
+  return a;
+}
+function toksStr_(a) { return a.slice(-5).map(function (x) { return x[0] + '|' + x[1]; }).join('\n'); }
+
 var API_ = {
   // 登録：確認コードをメールで送る
   register: function (q) {
@@ -61,8 +70,9 @@ var API_ = {
     if (row < 0 || !m.v[row][2]) return { err: '先に登録してください' };
     if (Number(m.v[row][4]) >= 5) return { err: '間違いが続きました。登録からやり直してください' };
     if (String(m.v[row][2]) !== String(q.code || '').trim()) { m.s.getRange(row + 1, 5).setValue(Number(m.v[row][4]) + 1); return { err: '確認コードが違います' }; }
-    var token = Utilities.getUuid() + Utilities.getUuid(), nick = String(m.v[row][1]);
-    m.s.getRange(row + 1, 3, 1, 3).setValues([['', token, 0]]);
+    var token = Utilities.getUuid() + Utilities.getUuid(), nick = String(m.v[row][1]), ts = toks_(m.v[row][3]);
+    ts.push([token, Date.now() + KEEP_MS]);
+    m.s.getRange(row + 1, 3, 1, 3).setValues([['', toksStr_(ts), 0]]);
     var d = data_();
     if (!get_(d, 'members/' + nick)) {
       var first = true; for (var k in d.idx) if (k.indexOf('members/') === 0) { var x = get_(d, k); if (x && !x.pending) first = false; }
@@ -74,7 +84,13 @@ var API_ = {
   // 送受信：ためてあった変更を受け取り、前回より後に変わったものを返す
   sync: function (q) {
     var m = members_(), nick = '', i;
-    for (i = 1; i < m.v.length; i++) if (q.token && String(m.v[i][3]) === String(q.token)) nick = String(m.v[i][1]);
+    for (i = 1; i < m.v.length && !nick; i++) {
+      var ts = toks_(m.v[i][3]);
+      for (var j = 0; j < ts.length; j++) if (q.token && ts[j][0] === String(q.token)) {
+        nick = String(m.v[i][1]);
+        if (ts[j][1] - Date.now() < KEEP_MS - 7 * 24 * 3600 * 1000) { ts[j][1] = Date.now() + KEEP_MS; m.s.getRange(i + 1, 4).setValue(toksStr_(ts)); }   // 使っているあいだは期限を延ばす
+      }
+    }
     if (!nick) return { err: 'auth' };
     var d = data_(), me = get_(d, 'members/' + nick);
     if (!me) return { out: true };
@@ -118,7 +134,7 @@ function views_(d) {
   rows = [['日付', '人数'].concat(mem.map(function (x) { return x.name; }))]; bg = [rows[0].map(function () { return '#EEEEEE'; })];
   Object.keys(join).sort().forEach(function (x) {
     var r = [x.slice(5).replace('-', '/'), 0], b = [null, null];
-    mem.forEach(function (p) { var on = join[x][p.name]; if (on) r[1]++; r.push(on ? '○' : ''); b.push(on ? (p.attrs && p.attrs.car ? '#E6B8AF' : p.attrs && p.attrs.license ? '#FFE599' : null) : null); });
+    mem.forEach(function (p) { var on = join[x][p.name]; if (on) r[1]++; r.push(on ? '○' : ''); var col = null; (P['cfg/attrDefs'] || []).forEach(function (a) { if (!col && a.color && p.attrs && p.attrs[a.id]) col = a.color; }); b.push(on ? col : null); });
     r[1] = String(r[1]); rows.push(r); bg.push(b);
   });
   write('参加表', rows, bg);
