@@ -1,0 +1,522 @@
+// 狩猟サークルアプリ 試作版。入力はこの端末のブラウザ（localStorage）にだけ保存する。
+const KEY = 'hunting-circle-trial-v4';
+const D = (o = 0) => { const d = new Date(); d.setDate(d.getDate() + o); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const md = (k) => { const p = k.split('-'); return +p[1] + '/' + +p[2]; };
+const wd = (k) => '日月火水木金土'[new Date(k + 'T00:00:00').getDay()];
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const norm = (s) => s.normalize('NFKC').replace(/\s/g, '').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+// 拡大地図（map.jpg）の画像上の位置を緯度経度に直す（国土地理院タイル z16 を切り出した範囲）
+const Z = 16, N = 256 * Math.pow(2, Z);
+const TX = Math.floor((140.03 + 180) / 360 * Math.pow(2, Z)), TY = Math.floor((1 - Math.asinh(Math.tan(35.215 * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, Z));
+const toLatLon = (xp, yp) => { const X = TX * 256 + 122 + xp / 100 * 780, Y = TY * 256 + 112 + yp / 100 * 1568; return [(Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / N))) * 180 / Math.PI).toFixed(6), (X / N * 360 - 180).toFixed(6)]; };
+const HUNT_MAP = 'https://map.pref.chiba.lg.jp/sp/';
+
+function seed() {
+  const s = {
+    me: null,
+    members: [
+      { name: 'かもしか', role: '代表', attrs: { car: true, license: true, reg: true } },
+      { name: 'やまびこ', role: '副代表', attrs: { car: true, license: true, reg: true } },
+      { name: 'こだま', role: '', attrs: {} },
+      { name: 'つぐみ', role: '', attrs: { license: true } },
+      { name: 'ふくろう', role: '', attrs: {} },
+      { name: 'いたち', role: '', attrs: { car: true, license: true } },
+      { name: 'うりぼう', role: '', attrs: { license: true, reg: true } },
+    ],
+    roles: ['代表', '副代表', '会計'],
+    attrDefs: [
+      { id: 'car', label: '自車を出せる', mark: '車', color: '#C0392B' },
+      { id: 'license', label: '運転免許がある', mark: '免', color: '#F2C94C' },
+      { id: 'reg', label: '狩猟者登録がある', mark: '登', color: '' },
+    ],
+    types: [
+      { id: 'kukuri', label: 'くくりわな', ch: 'く', shape: 'c' },
+      { id: 'hako_l', label: '箱わな（大）', ch: '箱', shape: 's' },
+      { id: 'hako_s', label: '箱わな（小）', ch: '小', shape: 's' },
+    ],
+    opts: [
+      { id: 'ok', label: '✓', color: '#1F5FA8', kind: 'ok' },
+      { id: 'set', label: '設置', color: '#2F8F5B', kind: 'ok' },
+      { id: 'on', label: '起動', color: '#2F8F5B', kind: 'ok' },
+      { id: 'off', label: '不動化', color: '#C0392B', kind: 'off' },
+      { id: 'reset', label: 'からはじき再設置', color: '#2F8F5B', kind: 'ok' },
+      { id: 'kara', label: 'からはじき撤去', color: '#C0392B', kind: 'end' },
+      { id: 'catch', label: '捕獲撤去', color: '#E02B20', kind: 'alert' },
+      { id: 'rm', label: '撤去', color: '#C0392B', kind: 'end' },
+      { id: 'skip', label: '見回り不要', color: '#6B716E', kind: 'ok' },
+    ],
+    areas: [
+      { id: 'A', name: '罠場A', x: 36, y: 15 }, { id: 'B', name: '罠場B', x: 70, y: 24 },
+      { id: 'C', name: '罠場C', x: 26, y: 33 }, { id: 'D', name: '罠場D', x: 60, y: 41 }, { id: 'E', name: '罠場E', x: 20, y: 48 },
+    ],
+    traps: [
+      { id: 't1', name: 'たぬき罠1', type: 'kukuri', area: 'A', x: 19.5, y: 58.2, by: 'こだま', date: D(-3), note: 'ピンクテープの木の根元' },
+      { id: 't2', name: 'こだま罠2', type: 'kukuri', area: 'A', x: 37.4, y: 64.3, by: 'こだま', date: D(-3), note: '' },
+      { id: 't3', name: '箱罠 大1', type: 'hako_l', area: 'A', x: 11.3, y: 36.5, by: 'かもしか', date: D(-4), note: '標識を付け直す' },
+      { id: 't4', name: '箱罠 小1', type: 'hako_s', area: 'A', x: 71, y: 61.9, by: 'かもしか', date: D(-4), note: '' },
+      { id: 't5', name: 'やまびこ罠1', type: 'kukuri', area: 'B', x: 55, y: 30, by: 'やまびこ', date: D(-2), note: '' },
+      { id: 't6', name: 'かもしか罠3', type: 'kukuri', area: 'B', x: 30, y: 45, by: 'かもしか', date: D(-2), note: '足跡あり' },
+      { id: 't7', name: '箱罠 大2', type: 'hako_l', area: 'C', x: 45, y: 70, by: 'つぐみ', date: D(-1), note: '' },
+      { id: 't8', name: 'いたち罠1', type: 'kukuri', area: 'D', x: 62, y: 50, by: 'いたち', date: D(-1), note: '' },
+      { id: 't9', name: 'うりぼう罠1', type: 'kukuri', area: 'E', x: 25, y: 22, by: 'うりぼう', date: D(-2), note: '' },
+    ],
+    season: { name: '今の猟期', start: D(-8), end: D(40) }, archive: [],
+    checks: {}, join: {}, assign: {},
+    lists: [
+      { id: 'todo', name: 'ToDo', items: [{ id: uid(), text: '罠場Bに降りる道の倒木確認', by: 'かもしか', done: false }, { id: uid(), text: 'いも収穫', by: 'つぐみ', done: true }] },
+      { id: 'shop', name: '買い物', items: [{ id: uid(), text: 'ねきり', by: 'やまびこ', done: false }, { id: uid(), text: 'ピンクテープ', by: 'こだま', done: false }] },
+      { id: 'fb', name: 'アプリへの要望', items: [] },
+    ],
+    markDefs: [{ id: 'park', label: '駐車地点', ch: 'P' }, { id: 'fork', label: '分岐・目印', ch: '旗' }, { id: 'warn', label: '危険・注意', ch: '！' }],
+    marks: [], routes: [],
+    log: [],
+  };
+  const C = { A: [35.2067, 140.0307], B: [35.2290, 140.0640], C: [35.1930, 140.0080], D: [35.1760, 140.0530], E: [35.1650, 139.9980] };
+  s.areas.forEach((a) => { a.lat = C[a.id][0]; a.lon = C[a.id][1]; delete a.x; delete a.y; });
+  s.traps.forEach((t) => { if (t.area === 'A') { const ll = toLatLon(t.x, t.y); t.lat = +ll[0]; t.lon = +ll[1]; } else { t.lat = +(C[t.area][0] + (50 - t.y) / 100 * 0.012).toFixed(6); t.lon = +(C[t.area][1] + (t.x - 50) / 100 * 0.012).toFixed(6); } delete t.x; delete t.y; });
+  s.members.push({ name: 'もぐら', role: '', attrs: {}, pending: true });
+  const mk = (kind, x, y, note) => { const ll = toLatLon(x, y); s.marks.push({ id: uid(), kind: kind, lat: +ll[0], lon: +ll[1], note: note, by: 'かもしか' }); };
+  mk('park', 55.9, 37.5, '2台まで'); mk('fork', 39.5, 41.2, '分岐を左'); mk('warn', 25.4, 47.3, 'ぬかるみ');
+  s.routes.push({ id: uid(), name: '駐車地点から罠まで', by: 'かもしか', pts: [[54.9, 39.8], [39.5, 43.1], [25.1, 47.4], [20, 56.1]].map((p) => toLatLon(p[0], p[1]).map(Number)) });
+  const put = (t, o, id, by) => { (s.checks[t] = s.checks[t] || {})[D(o)] = { o: id, by: by, with: [], at: Date.now() + o * 864e5, hist: [] }; };
+  put('t1', -3, 'set', 'こだま'); put('t1', -2, 'ok', 'やまびこ'); put('t1', -1, 'ok', 'かもしか');
+  put('t2', -3, 'set', 'こだま'); put('t2', -2, 'ok', 'やまびこ'); put('t2', -1, 'ok', 'かもしか');
+  put('t3', -4, 'set', 'かもしか'); put('t3', -2, 'ok', 'やまびこ'); put('t3', -1, 'kara', 'かもしか');
+  put('t4', -4, 'set', 'かもしか'); put('t4', -2, 'off', 'やまびこ'); put('t4', -1, 'off', 'かもしか');
+  put('t5', -2, 'set', 'やまびこ'); put('t5', -1, 'ok', 'いたち'); put('t6', -2, 'set', 'かもしか');
+  put('t7', -1, 'set', 'つぐみ'); put('t8', -1, 'set', 'いたち'); put('t9', -2, 'set', 'うりぼう'); put('t9', -1, 'ok', 'うりぼう');
+  const pat = { 'かもしか': [0, 1, 2, 3, 4], 'やまびこ': [0, 1, 2], 'こだま': [0, 1], 'つぐみ': [0, 2, 3], 'ふくろう': [0, 1], 'いたち': [0, 1, 4], 'うりぼう': [1, 2] };
+  Object.keys(pat).forEach((n) => pat[n].forEach((o) => { (s.join[D(o)] = s.join[D(o)] || {})[n] = true; }));
+  return s;
+}
+
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
+if (!S || !S.members) S = seed();
+if (!S.season) S.season = { start: D(-8), end: D(40) };
+if (!S.season.name) S.season.name = '今の猟期';
+if (!S.archive) S.archive = [];
+if (!S.marks) { S.marks = []; S.routes = []; S.markDefs = seed().markDefs; }
+if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
+S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
+function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; }); }
+const save = () => { fixNames(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 保存できない環境でも動かす */ } };
+const log = (what) => { S.log.unshift({ t: Date.now(), by: S.me, what: what }); S.log = S.log.slice(0, 60); };
+
+const ui = { zoom: [1, 1], cz: 1, rpts: [], handover: false, ns: false, past: false, tab: 'home', area: null, pin: null, trap: null, sheet: null, place: null, sel: null, adate: D(0), list: 'todo', optEdit: false, hunt: false, toast: '', reset: false };
+let toastTimer = null;
+const toast = (m) => { ui.toast = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast = ''; render(); }, 3500); };
+
+const fail = (m) => { ui.keep = true; toast(m); };
+const member = (n) => S.members.find((m) => m.name === n);
+const actives = () => S.members.filter((m) => !m.pending);
+const markDef = (id) => S.markDefs.find((d) => d.id === id) || S.markDefs[0];
+const areaOf = (id) => S.areas.find((a) => a.id === id);
+const typeOf = (id) => S.types.find((t) => t.id === id) || S.types[0];
+const optOf = (id) => S.opts.find((o) => o.id === id);
+const liveAreas = () => S.areas.filter((a) => !a.hidden);
+const liveTraps = (aid) => S.traps.filter((t) => !t.gone && (!aid || t.area === aid));
+const tableTraps = (aid, first) => S.traps.filter((t) => t.area === aid && (!t.gone || t.gone >= first));
+const inSeason = (d) => d >= S.season.start && d <= S.season.end;
+const myRole = () => (member(S.me) || {}).role;
+const isRep = () => myRole() === '代表';
+const canApprove = (m) => { m = m || member(S.me); return !!m && (m.role === '代表' || m.role === '副代表' || !!m.approver); };
+const isLead = () => myRole() === '代表' || myRole() === '副代表';
+const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+function seasonLine() { const t = D(0), p = S.season.name + ' ' + md(S.season.start) + '〜' + md(S.season.end); if (t < S.season.start) return p + ' ・ 開始まで' + dayDiff(t, S.season.start) + '日'; if (t > S.season.end) return p + ' ・ 終了しました'; return p + ' ・ あと' + dayDiff(t, S.season.end) + '日'; }
+const marks = (m) => S.attrDefs.filter((a) => m.attrs[a.id]).map((a) => a.mark).join(' ');
+const groupOfMe = (date) => { const A = S.assign[date]; if (!A) return null; const i = A.groups.findIndex((g) => g.members.includes(S.me)); return i < 0 ? null : { g: A.groups[i], i: i, done: A.done }; };
+const companions = (date) => { const m = groupOfMe(date); return m ? m.g.members.filter((n) => n !== S.me) : []; };
+function trapState(t) {
+  const c = S.checks[t.id] || {}, today = c[D(0)];
+  const last = Object.keys(c).sort().filter((k) => k <= D(0)).pop();
+  const lk = last ? (optOf(c[last].o) || {}).kind : '';
+  if (today && (optOf(today.o) || {}).kind === 'alert') return 'alert';
+  if (lk === 'off' || lk === 'end') return 'off';
+  return today ? 'done' : 'todo';
+}
+const nearArea = (lat, lon) => { let best = null, bd = 1e9; liveAreas().forEach((a) => { const p = areaPos(a), d = Math.hypot(p[0] - lat, (p[1] - lon) * 0.82); if (d < bd) { bd = d; best = a.id; } }); return best; };
+const stateWord = { done: '今日 見回り済み', todo: '今日 まだ', alert: '要対応', off: '不動化・撤去中' };
+function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce((p, t) => p + t.lat, 0) / ts.length, ts.reduce((p, t) => p + t.lon, 0) / ts.length] : [a.lat, a.lon]; }
+const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
+
+// ---------- 画面 ----------
+const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
+function vOnboard() {
+  return '<div class="pad"><h1>登録する</h1>' + NAME_WARN + '<h2 style="margin-top:0">メールアドレス</h2><p class="sub">本人確認用。ほかの人には見えません。</p><div class="row"><input class="inp" id="mail" type="email" inputmode="email" autocomplete="email" placeholder="例：name@example.com" aria-label="メールアドレス"></div>' +
+    '<h2>ニックネーム</h2><p class="sub">ほかの人と同じ名前は使えません。</p><div class="row"><input class="inp" id="nick" maxlength="8" placeholder="例：たぬき" aria-label="ニックネーム"><button class="btn p" data-a="setme">登録する</button></div>' +
+    '<p class="note" style="margin-top:16px">登録後、代表などの許可で使えるようになります。<br>試作版：メールは送られず、保存もされません。</p></div>';
+}
+function vPending() {
+  return '<div class="pad"><h1>参加の許可を待っています</h1><p class="sub">「' + esc(S.me) + '」として登録しました。' + esc(S.season.name) + 'の代表や、許可を任された人が許可すると、アプリを使えるようになります。</p>' +
+    '<h2>試用のための切り替え</h2><p class="sub">本番では代表・副代表のスマホで許可します。試作版では、このボタンで許可されたことにして先へ進めます。</p><button class="btn p" data-a="approveme">許可されたことにして進む</button></div>';
+}
+function vHome() {
+  let h = '<div class="pad"><div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p><h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
+  [[0, '今日'], [1, '明日']].forEach((p) => {
+    const m = groupOfMe(D(p[0]));
+    if (m && m.done) {
+      const names = m.g.areas.map((a) => (areaOf(a) || {}).name).filter(Boolean).join('・') || '罠場未定';
+      const co = m.g.members.filter((n) => n !== S.me).join('、') || 'なし';
+      h += '<button class="item" data-a="tab" data-v="check"><span class="box">›</span><span><span class="t">【' + p[1] + '】' + esc(names) + 'の見回り</span><br><span class="m">' + (m.i + 1) + '組 ・ 同行：' + esc(co) + '</span></span></button>';
+    }
+  });
+  const L = S.lists.find((l) => l.id === 'todo');
+  if (L) h += itemsHtml(L) + addRow('todo', 'やることを追加');
+  h += '<button class="btn s" style="margin-top:24px" data-a="fb">アプリへの要望を書く</button>';
+  return h + '</div>';
+}
+function itemsHtml(L) {
+  return L.items.slice().sort((a, b) => a.done - b.done).map((it) => '<button class="item' + (it.done ? ' done' : '') + '" data-a="tick" data-l="' + L.id + '" data-i="' + it.id + '"><span class="box' + (it.done ? ' on' : '') + '">' + (it.done ? '✓' : '') + '</span><span><span class="t">' + esc(it.text) + '</span><br><span class="m">追加：' + esc(it.by) + (it.done && it.doneBy ? ' ・ 完了：' + esc(it.doneBy) : '') + '</span></span></button>').join('');
+}
+const addRow = (lid, ph) => '<div class="row" style="margin-top:12px"><input class="inp" id="add_' + lid + '" placeholder="' + ph + '" aria-label="' + ph + '"><button class="btn p s" style="height:44px" data-a="additem" data-l="' + lid + '">追加</button></div>';
+function vLists() {
+  const L = S.lists.find((l) => l.id === ui.list) || S.lists[0];
+  return '<div class="pad"><h1>リスト</h1><div class="seg">' + S.lists.map((l) => '<button class="chip' + (l.id === L.id ? ' on' : '') + '" data-a="list" data-v="' + l.id + '">' + esc(l.name) + '</button>').join('') + '</div>' + (L.id === 'fb' ? '<p class="sub">使いにくい所、ほしい機能、直してほしい所を書いてください。誰が書いたかは名前で残ります。対応したものにはチェックを付けます。</p>' : '') + itemsHtml(L) + addRow(L.id, L.id === 'fb' ? '要望を書く' : esc(L.name) + 'に追加') +
+    '<h2>リストの種類を増やす</h2><div class="row"><input class="inp" id="newlist" placeholder="例：持ち物" aria-label="新しいリストの名前"><button class="btn s" style="height:44px" data-a="addlist">追加</button></div></div>';
+}
+const chkRight = () => setTimeout(() => { const c = document.getElementById('chk'); if (c) c.scrollLeft = c.scrollWidth; }, 0);
+const CZ = [3, 4, 5, 7], SHORT = { 'からはじき再設置': '空再', 'からはじき撤去': '空撤', '捕獲撤去': '捕獲', '見回り不要': '不要' };
+function cellTxt(label, cw) { if (label.length * 13 <= cw - 6) return [label, '']; if (label.length * 10 <= cw - 4) return [label, ' sm']; const t = SHORT[label] || label.slice(0, 2); return [t, t.length * 13 <= cw - 6 ? '' : ' sm']; }
+function vCheck() {
+  const days = [-6, -5, -4, -3, -2, -1, 0].map(D), n = CZ[ui.cz], cw = Math.floor(((document.getElementById('view').clientWidth || 390) - 32 - 78) / n) - 4;
+  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>わな見回りチェック</h1><span class="row" style="gap:6px"><button class="btn s" data-a="czout" aria-label="縮小して多くの日を見る"' + (ui.cz === CZ.length - 1 ? ' disabled' : '') + '>－</button><button class="btn s" data-a="czin" aria-label="拡大"' + (ui.cz === 0 ? ' disabled' : '') + '>＋</button></span></div><p class="sub">下線のある名前をタップ＝詳細 ／ マスをタップ＝状態を選ぶ・入力者を見る ／ ＋－で表の拡大縮小（今は' + n + '日分）</p><div class="sx" id="chk" data-keep="r" style="--cw:' + cw + 'px"><table><tr><th class="c0" style="font-size:12px;color:#666">罠</th>' + days.map((d) => '<th style="font-size:' + (n > 5 ? 10 : 12) + 'px;white-space:nowrap' + (d === D(0) ? ';font-weight:700;color:#1A1A1A' : ';color:#666;font-weight:400') + '">' + md(d) + (d === D(0) && n < 7 ? ' 今日' : '') + '</th>').join('') + '</tr>';
+  liveAreas().forEach((a) => {
+    const ts = tableTraps(a.id, days[0]); if (!ts.length) return;
+    h += '<tr><td class="ar" colspan="2">' + esc(a.name) + '</td></tr>';
+    ts.forEach((t) => {
+      h += '<tr><td class="c0"><button class="tn" data-a="trapinfo" data-t="' + t.id + '"' + (t.gone ? ' style="color:#888"' : '') + '>' + esc(t.name) + '</button></td>' + days.map((d) => {
+        const r = (S.checks[t.id] || {})[d], auto = !r && t.gone && d >= t.gone, o = auto ? { label: '見回り不要', color: '#B5B9B7' } : r && optOf(r.o), ct = o ? cellTxt(o.label, cw) : ['', ''], sel = ui.sheet && ui.sheet.t === t.id && ui.sheet.d === d;
+        return '<td><button class="cell' + ct[1] + (sel ? ' sel' : '') + '" data-a="cell" data-t="' + t.id + '" data-d="' + d + '"' + (o ? ' style="background:' + o.color + '"' : '') + ' aria-label="' + esc(t.name) + ' ' + md(d) + (o ? ' ' + esc(o.label) : '') + '">' + esc(ct[0]) + '</button></td>';
+      }).join('') + '</tr>';
+    });
+  });
+  return h + '</table></div><button class="btn s" style="margin-top:12px" data-a="tab" data-v="map">＋ 罠を追加（地図で設置）</button></div>';
+}
+function vJoin() {
+  const days = [-1, 0, 1, 2, 3, 4, 5].map(D).filter(inSeason), me = member(S.me);
+  const ms = [me].concat(actives().filter((m) => m !== me));
+  let h = '<div class="pad"><h1>参加表</h1><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="sx"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
+    ms.map((m) => '<th class="jh' + (m === me ? ' me' : '') + '">' + '<button class="jn" data-a="minfo" data-n="' + esc(m.name) + '">' + esc(m.name) + '</button></th>').join('') + '</tr>';
+  days.forEach((d) => {
+    const j = S.join[d] || {}, n = Object.keys(j).filter((k) => j[k] && member(k) && !member(k).pending).length;
+    h += '<tr><td class="c0" style="min-width:92px;max-width:92px;font-size:14px' + (d === D(0) ? ';font-weight:700' : '') + '">' + md(d) + ' ' + wd(d) + ' <span style="color:#666;font-size:12px">' + n + '人</span></td>' + ms.map((m) => {
+      const on = !!j[m.name], col = on ? (S.attrDefs.find((a) => a.color && m.attrs[a.id]) || {}).color : '';
+      return '<td' + (col ? ' style="background:' + col + '"' : '') + '><button class="jc" data-a="join" data-d="' + d + '" data-n="' + esc(m.name) + '" aria-label="' + esc(m.name) + ' ' + md(d) + '"><span class="box' + (on ? ' on' : '') + '" style="width:22px;height:22px;font-size:13px' + (on ? '' : ';border-color:#999') + '">' + (on ? '✓' : '') + '</span></button></td>';
+    }).join('') + '</tr>';
+  });
+  h += '</table></div>' + (days.length ? '' : '<p class="sub">猟期の外のため、参加を入れられる日がありません。</p>') + '<h2>自分の情報（いつもの設定）</h2><p class="sub">参加を入れると、この内容がそのまま使われます。</p>' + S.attrDefs.map((a) => '<button class="tog" data-a="attr" data-v="' + a.id + '"><span>' + esc(a.label) + '</span><span class="sw' + (me.attrs[a.id] ? ' on' : '') + '"></span></button>').join('') +
+    '<div class="row" style="margin-top:10px"><input class="inp" id="newattr" placeholder="項目を増やす（例：チェーンソーを使える）" aria-label="新しい項目"><button class="btn s" style="height:44px" data-a="addattr">追加</button></div>' +
+    '<button class="btn p w" style="margin-top:16px" data-a="tab" data-v="assign">振り分けへ</button></div>';
+  return h;
+}
+function getAssign(date) { if (!S.assign[date]) S.assign[date] = { groups: [{ id: uid(), areas: [], members: [] }, { id: uid(), areas: [], members: [] }], done: false }; return S.assign[date]; }
+function vAssign() {
+  const d = ui.adate, A = getAssign(d), j = S.join[d] || {}, part = actives().filter((m) => j[m.name]);
+  const chip = (m) => '<button class="chip' + (ui.sel === m.name ? ' on' : '') + '" draggable="true" data-a="pick" data-n="' + esc(m.name) + '">' + esc(m.name) + (marks(m) ? ' <span style="font-size:12px">' + esc(marks(m)) + '</span>' : '') + '</button>';
+  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>振り分け</h1><button class="btn s" data-a="tab" data-v="join">‹ 参加表</button></div><div class="seg"><button class="chip' + (d === D(0) ? ' on' : '') + '" data-a="adate" data-v="' + D(0) + '">今日 ' + md(D(0)) + '</button><button class="chip' + (d === D(1) ? ' on' : '') + '" data-a="adate" data-v="' + D(1) + '">明日 ' + md(D(1)) + '</button><input class="inp" type="date" id="adate" value="' + d + '" style="flex:none;width:150px;height:40px" aria-label="日付を選ぶ"></div>' +
+    '<p class="sub">名前をタップしてから、入れたい組の枠をタップします（パソコンではドラッグでも動きます）。' + md(d) + ' に参加を入れた ' + part.length + '人が出ています。' + (ui.sel && member(ui.sel) ? '<br><b>「' + esc(ui.sel) + '」を選択中' + (member(ui.sel).role ? '（' + esc(member(ui.sel).role) + '）' : '') + '</b>' : '') + (A.done ? '<br><b>この日は決定済みです。動かすと変更できます。</b>' : '') + '</p>';
+  const placed = new Set();
+  A.groups.forEach((g, i) => {
+    const ms = g.members.map(member).filter((m) => m && j[m.name]); ms.forEach((m) => placed.add(m.name));
+    const noReg = ms.length && !ms.some((m) => m.attrs.reg);
+    h += '<div class="grp" data-a="drop" data-g="' + g.id + '"><div class="row" style="justify-content:space-between"><b>' + (i + 1) + '組</b><button class="x" data-a="delgrp" data-g="' + g.id + '" aria-label="この組を消す">×</button></div><div class="row wrap" style="gap:4px">' + liveAreas().map((a) => '<button class="chip a' + (g.areas.includes(a.id) ? ' on' : '') + '" data-a="garea" data-g="' + g.id + '" data-v="' + a.id + '">' + esc(a.name) + '</button>').join('') + '</div><div class="row wrap" style="gap:6px">' + ms.map(chip).join('') + '</div>' + (noReg ? '<div class="warn">狩猟者登録者がいません</div>' : '') + '</div>';
+  });
+  h += '<button class="btn s" data-a="addgrp" style="margin-bottom:10px">＋ 組を増やす</button><div class="grp un" data-a="drop" data-g=""><b>まだ組に入っていない人</b><div class="row wrap" style="gap:6px">' + (part.filter((m) => !placed.has(m.name)).map(chip).join('') || '<span class="note">全員入りました</span>') + '</div></div>' +
+    '<button class="btn p w" data-a="decide">' + (A.done ? '変更を決定する' : '決定する') + '</button></div>';
+  return h;
+}
+function vSet() {
+  const rep = isRep(), lead = isLead(), others = actives().filter((m) => m.name !== S.me), waiting = S.members.filter((m) => m.pending);
+  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>設定</h1><button class="btn s" data-a="tab" data-v="home">‹ ホーム</button></div><h2>ニックネーム</h2><p class="sub" style="color:#B3261E;font-weight:800;font-size:15px">⚠ 実名は書かない</p><div class="row"><input class="inp" id="rename" maxlength="8" value="' + esc(S.me) + '" aria-label="ニックネーム"><button class="btn s" style="height:44px" data-a="rename">変更</button></div>';
+  if (canApprove()) h += '<h2>参加の申請</h2>' + (waiting.length ? waiting.map((m) => '<div class="row" style="min-height:52px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span><button class="btn p s" data-a="approve" data-n="' + esc(m.name) + '">許可</button><button class="btn s" data-a="reject" data-n="' + esc(m.name) + '">断る</button></div>').join('') : '<p class="sub">申請はありません</p>');
+  else if (waiting.length) h += '<h2>参加の申請</h2><p class="sub">' + waiting.length + '人が許可を待っています。</p>';
+  h += '<p class="sub">許可できる人：' + esc(actives().filter((m) => canApprove(m)).map((m) => m.name).join('、')) + '<br>代表は、参加表で名前をタップして、許可できる人を増やせます。</p>';
+  h += '<h2>猟期</h2><p class="sub">' + seasonLine() + '。猟期の期間は代表が決めます。猟期の外の日には参加や見回りを入力できません。</p>';
+  if (rep) h += '<div class="row wrap"><input class="inp" type="date" id="ps" value="' + S.season.start + '" aria-label="開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="pe" value="' + S.season.end + '" aria-label="終了日" style="flex:none;width:150px"><button class="btn s" style="height:44px" data-a="saveseason">期間を変える</button></div>' +
+    (ui.ns ? '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>次の猟期を始める</b><p class="note" style="margin:0">今の猟期を締めて、新しい猟期を始めます。<br>・残すもの：罠の位置の記録（過去の猟期として見られます）、罠場、メンバー、役職、見回りの項目、アプリへの要望<br>・空にするもの：見回りチェック、参加表、振り分け、ToDo、買い物リスト、地図上の罠</p><input class="inp" id="nsn" maxlength="12" placeholder="次の猟期の名前（例：令和9年度）" aria-label="次の猟期の名前" style="flex:none"><div class="row wrap"><input class="inp" type="date" id="nss" value="' + D(0) + '" aria-label="次の猟期の開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="nse" value="' + D(60) + '" aria-label="次の猟期の終了日" style="flex:none;width:150px"></div><div class="row wrap"><button class="btn warn" data-a="ns2">今の猟期を締めて始める</button><button class="btn" data-a="ns0">やめる</button></div></div>' : '<button class="btn s" style="margin-top:10px" data-a="ns1">次の猟期を始める…</button>');
+  if (S.archive.length) h += '<h2>過去の猟期の記録</h2>' + S.archive.map((a) => '<div class="log" style="font-size:14px;color:#1A1A1A">' + esc(a.name) + '（' + md(a.start) + '〜' + md(a.end) + '） ・ 罠の位置 ' + a.traps.length + '基</div>').join('') + '<p class="note">罠の位置は、罠場の地図の「前期の罠」ボタンで見られます。</p>';
+  h += '<h2>役職</h2><p class="sub">役職を付けられるのは代表と副代表です。' + (lead ? '' : 'あなたは見るだけです。') + '役職を付けるときは、参加表で名前をタップします。</p>' + actives().filter((m) => m.role).map((m) => '<div class="row" style="min-height:48px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span>' + (m.role === '代表' || !lead ? '<span style="font-size:14px;font-weight:700">' + (esc(m.role) || '<span style="color:#888;font-weight:400">なし</span>') + '</span>' : '<select class="inp" style="flex:none;width:140px;height:40px" data-c="role" data-n="' + esc(m.name) + '" aria-label="' + esc(m.name) + 'の役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>') + '</div>').join('');
+  if (lead) h += '<div class="row" style="margin-top:10px"><input class="inp" id="newrole" placeholder="役職を増やす（例：車両係）" aria-label="新しい役職"><button class="btn s" style="height:44px" data-a="addrole">追加</button></div>';
+  if (rep) h += '<h2>代表を引き継ぐ</h2><p class="sub">代表は1人です。引き継ぐと、あなたは代表ではなくなります。</p>' + (ui.handover ? '<div class="row wrap"><button class="btn warn" data-a="hand2">' + esc(ui.handover) + ' に引き継ぐ</button><button class="btn" data-a="hand0">やめる</button></div>' : '<div class="row"><select class="inp" id="handto" aria-label="引き継ぐ相手">' + others.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="hand1">引き継ぐ</button></div>');
+  else h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
+  h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button></div>' +
+    '<h2>変更の履歴</h2>' + (S.log.length ? S.log.slice(0, 20).map((l) => '<div class="log">' + new Date(l.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + esc(l.by) + '：' + esc(l.what) + '</div>').join('') : '<p class="sub">まだありません</p>') +
+    '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>') + '</div>';
+  return h;
+}
+function vMap() {
+  const far = map && map.getZoom() < ZT, pl = ui.place;
+  const tip = pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? '道筋：タップで点を足す（' + ui.rpts.length + '点）' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
+  return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">1点戻す</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
+    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">記号・<br>ほか</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
+}
+// ---------- 地図（Leaflet＋国土地理院タイル） ----------
+const ZT = 14; // これより引くと罠場の印、寄ると罠1基ずつ
+let draft = null, map = null, layer = null, hereLayer = null, here = null, watchId = null;
+function initMap() {
+  if (map || !window.L) return;
+  map = L.map('mapbox', { zoomControl: false, maxZoom: 20, minZoom: 9 });
+  L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', { maxNativeZoom: 18, maxZoom: 20, attribution: '出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>' }).addTo(map);
+  map.attributionControl.setPrefix(false);
+  layer = L.layerGroup().addTo(map); hereLayer = L.layerGroup().addTo(map);
+  map.on('zoomend', () => { drawMap(); const u = document.getElementById('mapui'); if (u && ui.tab === 'map') u.innerHTML = vMap(); });
+  map.on('click', (e) => {
+    const lat = +e.latlng.lat.toFixed(6), lon = +e.latlng.lng.toFixed(6);
+    if (ui.place === 'trap') { ui.sheet = { k: 'newtrap', lat: lat, lon: lon }; ui.place = null; }
+    else if (ui.place === 'route') { ui.rpts.push([lat, lon]); }
+    else if (ui.place && ui.place.mark) { ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: lat, lon: lon }; ui.place = null; }
+    else if (ui.place) { S.areas.push({ id: uid(), name: ui.place.name, lat: lat, lon: lon }); log('罠場「' + ui.place.name + '」を追加'); ui.place = null; ui.sheet = { k: 'areas' }; }
+    else if (ui.sheet) { ui.sheet = null; ui.trap = null; ui.pin = null; } else return;
+    save(); render();
+  });
+  fitAll();
+}
+function fitAll() { const ps = liveAreas().map(areaPos); if (ps.length) map.fitBounds(L.latLngBounds(ps).pad(0.25), { maxZoom: ZT - 1 }); else map.setView([35.2, 140.03], 11); }
+const icon = (html) => L.divIcon({ className: 'mk0', html: html, iconSize: [0, 0] });
+function drawMap() {
+  if (!map) return; layer.clearLayers();
+  const go = (f) => () => { f(); save(); render(); };
+  if (map.getZoom() < ZT) {
+    liveAreas().forEach((a) => L.marker(areaPos(a), { icon: icon('<button class="pin' + (ui.pin === a.id ? ' on' : '') + '" aria-label="' + esc(a.name) + '">' + liveTraps(a.id).length + '</button><span class="lab" style="transform:translate(-50%,26px)">' + esc(a.name) + '</span>') }).on('click', go(() => { ui.pin = a.id; ui.sheet = { k: 'pin', a: a.id }; })).addTo(layer));
+  } else {
+    liveTraps().forEach((t) => { const ty = typeOf(t.type); L.marker([t.lat, t.lon], { icon: icon('<button class="sym ' + ty.shape + ' ' + trapState(t) + (ui.trap === t.id ? ' sel' : '') + '" aria-label="' + esc(t.name) + '">' + esc(ty.ch) + '</button><span class="lab">' + esc(t.name) + '</span>') }).on('click', go(() => { ui.trap = t.id; ui.sheet = { k: 'trap', t: t.id }; ui.place = null; })).addTo(layer); });
+    S.routes.forEach((r) => L.polyline(r.pts, { color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(layer) && L.polyline(r.pts, { color: '#1A1A1A', weight: 3, dashArray: '2 8', lineCap: 'round' }).on('click', go(() => { ui.sheet = { k: 'route', r: r.id }; })).addTo(layer));
+    S.marks.forEach((m) => { const d = markDef(m.kind); L.marker([m.lat, m.lon], { icon: icon('<button class="sym s mark' + (m.kind === 'warn' ? ' dia' : '') + '" aria-label="' + esc(d.label) + '"><span>' + esc(d.ch) + '</span></button>' + (m.note ? '<span class="lab">' + esc(m.note) + '</span>' : '')) }).on('click', go(() => { ui.sheet = { k: 'mark', m: m.id }; })).addTo(layer); });
+    if (ui.past && S.archive.length) S.archive[0].traps.forEach((t) => L.marker([t.lat, t.lon], { interactive: false, icon: icon('<span class="sym past ' + typeOf(t.type).shape + '">' + esc(typeOf(t.type).ch) + '</span><span class="lab" style="color:#666">前期 ' + esc(t.name) + '</span>') }).addTo(layer));
+  }
+}
+function drawDraft() { if (!map) return; if (draft) { draft.remove(); draft = null; } if (ui.place === 'route' && ui.rpts.length) draft = L.polyline(ui.rpts, { color: '#C0392B', weight: 4 }).addTo(map); }
+function drawHere() { if (!map || !here) return; hereLayer.clearLayers(); L.circle([here.lat, here.lon], { radius: here.acc, color: '#1F5FA8', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(hereLayer); L.marker([here.lat, here.lon], { interactive: false, icon: icon('<span class="heredot"></span>') }).addTo(hereLayer); }
+function startHere() {
+  if (!navigator.geolocation) return fail('このスマホでは現在地を取得できません');
+  if (here) { map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); return; }
+  if (watchId !== null) return fail('現在地を取得しています…');
+  toast('現在地を取得しています…');
+  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; drawHere(); if (first) { map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); render(); } },
+    (e) => { navigator.geolocation.clearWatch(watchId); watchId = null; toast(e.code === 1 ? '位置情報の利用が許可されていません。スマホの設定で、このサイトの位置情報を許可してください' : '現在地を取得できませんでした。空の見える場所でもう一度試してください'); render(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+const tileXY = (lat, lon, z) => [Math.floor((lon + 180) / 360 * Math.pow(2, z)), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, z))];
+async function saveTiles(a) {
+  const ts = liveTraps(a.id), ps = ts.length ? ts.map((t) => [t.lat, t.lon]) : [areaPos(a)], m = 0.006;
+  const n = Math.max.apply(null, ps.map((p) => p[0])) + m, so = Math.min.apply(null, ps.map((p) => p[0])) - m, w = Math.min.apply(null, ps.map((p) => p[1])) - m, e = Math.max.apply(null, ps.map((p) => p[1])) + m, urls = [];
+  for (let z = 12; z <= 17; z++) { const a1 = tileXY(n, w, z), a2 = tileXY(so, e, z); for (let x = a1[0]; x <= a2[0]; x++) for (let y = a1[1]; y <= a2[1]; y++) urls.push('https://cyberjapandata.gsi.go.jp/xyz/std/' + z + '/' + x + '/' + y + '.png'); }
+  if (!('caches' in window) || !navigator.serviceWorker || !navigator.serviceWorker.controller) { toast('この開き方では地図を保存できません。ページを一度読み込み直してから試してください'); render(); return; }
+  if (urls.length > 600) { toast('範囲が広すぎます。罠場を分けてから保存してください'); render(); return; }
+  let ok = 0; toast(a.name + ' の地図を保存しています…（' + urls.length + '枚）'); render();
+  for (let i = 0; i < urls.length; i += 6) await Promise.all(urls.slice(i, i + 6).map((u) => fetch(u, { mode: 'no-cors' }).then(() => { ok++; }).catch(() => {})));
+  if (ok === urls.length) { a.saved = D(0); save(); toast(a.name + ' の地図を保存しました。圏外でも表示できます'); } else toast('保存できたのは ' + ok + '/' + urls.length + ' 枚です。電波のある場所でもう一度試してください');
+  render();
+}
+// ---------- 下から出る枠 ----------
+function vSheet() {
+  const s = ui.sheet; if (!s) return '';
+  const hd = (t) => '<div class="hd"><b>' + t + '</b><button class="x" data-a="close" aria-label="閉じる">×</button></div>';
+  if (s.k === 'cell') {
+    const t = S.traps.find((x) => x.id === s.t), r = (S.checks[s.t] || {})[s.d];
+    const line = (x) => esc((optOf(x.o) || {}).label || '') + ' ／ 入力：' + esc(x.by) + '（' + new Date(x.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + '）' + (x.with && x.with.length ? ' ／ 同行：' + esc(x.with.join('、')) : '');
+    let h = hd(esc(t.name) + ' ・ ' + md(s.d)) + (r ? '<div id="whoinfo" style="font-size:13px;line-height:1.6;margin-bottom:10px">' + line(r) + (r.hist || []).map((x) => '<br><span style="color:#666">前の入力：' + line(x) + '</span>').join('') + '</div>' : '') + '<div class="g3">' + S.opts.filter((o) => ui.optEdit || !o.hidden).map((o) => '<button class="opt' + (o.label.length > 5 ? ' sm' : '') + '" style="background:' + (o.hidden ? '#DDD;color:#777' : o.color) + '" data-a="opt" data-v="' + o.id + '">' + esc(o.label) + '</button>').join('') + '</div>';
+    if (ui.optEdit) h += '<p class="note">項目をタップすると「使う／使わない」が切り替わります（灰色＝使わない）。</p><div class="row"><input class="inp" id="newopt" maxlength="10" placeholder="新しい項目の名前" aria-label="新しい項目の名前"><button class="btn p s" style="height:44px" data-a="addopt">追加</button></div>';
+    return h + '<div class="row">' + (r ? '<button class="btn s" data-a="clearcell">空に戻す</button>' : '') + '<button class="btn s" data-a="optedit">' + (ui.optEdit ? '編集を終わる' : '項目を編集') + '</button></div>';
+  }
+  if (s.k === 'who') {
+    const t = S.traps.find((x) => x.id === s.t), r = (S.checks[s.t] || {})[s.d];
+    const line = (x) => esc((optOf(x.o) || {}).label || '') + ' ／ 入力：' + esc(x.by) + '（' + new Date(x.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + '）' + (x.with && x.with.length ? ' ／ 同行：' + esc(x.with.join('、')) : '');
+    return hd(esc(t.name) + ' ・ ' + md(s.d)) + (r ? '<div style="font-size:14px;line-height:1.7">' + line(r) + (r.hist || []).map((x) => '<br><span style="color:#666">前の入力：' + line(x) + '</span>').join('') + '</div>' : '<p class="sub">まだ入力がありません</p>');
+  }
+  if (s.k === 'trap') {
+    const t = S.traps.find((x) => x.id === s.t), ll = [t.lat, t.lon];
+    return hd(esc(t.name)) + '<div class="kv"><span>わなの種類</span><span>' + esc(typeOf(t.type).label) + '</span><span>状態</span><span>' + (t.gone ? '地図から外した' : stateWord[trapState(t)]) + '</span><span>わなの設置日</span><span>' + md(t.date) + '</span><span>わなの設置者</span><span>' + esc(t.by) + '</span><span>罠場</span><span>' + esc((areaOf(t.area) || {}).name) + '</span><span>その他</span><span>' + (esc(t.note) || 'なし') + '</span></div>' +
+      '<div class="g2"><a class="btn p" href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn" data-a="' + (ui.tab === 'map' ? 'tocheck' : 'tomap') + '" data-t="' + t.id + '">' + (ui.tab === 'map' ? '見回りを入力' : '地図で場所を見る') + '</button></div>' +
+      '<div class="row"><select class="inp" id="mvarea" aria-label="罠場を移す">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (a.id === t.area ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="mvtrap" data-t="' + t.id + '">罠場を移す</button></div>' + (t.gone ? '<p class="note" style="margin:0">' + md(t.gone) + ' に地図から外しました。以降の見回りは自動で「見回り不要」になります。</p><button class="btn s" data-a="ungone" data-t="' + t.id + '">地図に戻す</button>' : (s.cg ? '<div class="row wrap"><button class="btn s warn" data-a="gone" data-t="' + t.id + '">本当に外す</button><button class="btn s" data-a="gone0">やめる</button></div>' : '<button class="btn s warn" data-a="gone1">この罠を地図から外す（以降は見回り不要）</button>'));
+  }
+  if (s.k === 'newtrap') {
+    let n = 1; while (S.traps.some((t) => t.name === S.me + '罠' + n)) n++;
+    return hd('罠を設置') + '<div class="row"><select class="inp" id="tarea" aria-label="罠場">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (a.id === nearArea(s.lat, s.lon) ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div><div class="row"><select class="inp" id="ttype" aria-label="罠の種類">' + S.types.map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select></div><div class="row"><input class="inp" id="tnote" placeholder="メモ（目印など）" aria-label="メモ"></div><p class="note"><b style="color:#B3261E">⚠ メモに実名は書かない</b><br>名前は「罠場名-番号」で自動で付きます。<br>設置者は「' + esc(S.me) + '」、設置日は今日で記録し、見回り表の今日のマスに「設置」が入ります。</p><button class="btn p" data-a="savetrap">この場所に設置する</button>';
+  }
+  if (s.k === 'member') {
+    const m = member(s.n), at = S.attrDefs.filter((a) => m.attrs[a.id]).map((a) => a.label);
+    return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && m.role !== '代表' && m.role !== '副代表' ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '');
+  }
+  if (s.k === 'menu') {
+    return hd('記号・そのほか') + '<b style="font-size:14px">地図に記号を置く</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div>' +
+      '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>';
+  }
+  if (s.k === 'newmark') {
+    return hd(esc(markDef(s.kind).label) + 'を置く') + '<div class="row"><input class="inp" id="mnote" maxlength="20" placeholder="ひとこと（例：分岐を左、2台まで）" aria-label="ひとこと"></div><p class="note"><b style="color:#B3261E">⚠ 実名は書かない</b></p><button class="btn p" data-a="savemark">この場所に置く</button>';
+  }
+  if (s.k === 'mark') {
+    const m = S.marks.find((x) => x.id === s.m);
+    return hd(esc(markDef(m.kind).label)) + '<div class="kv"><span>ひとこと</span><span>' + (esc(m.note) || 'なし') + '</span><span>置いた人</span><span>' + esc(m.by) + '</span></div><div class="g2"><a class="btn p" href="' + gmap([m.lat, m.lon]) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn warn" data-a="delmark" data-v="' + m.id + '">この記号を消す</button></div>';
+  }
+  if (s.k === 'route') {
+    const r = S.routes.find((x) => x.id === s.r);
+    return hd('歩く道筋') + '<div class="kv"><span>描いた人</span><span>' + esc(r.by) + '</span><span>点の数</span><span>' + r.pts.length + '</span></div><button class="btn warn" data-a="delroute" data-v="' + r.id + '">この道筋を消す</button>';
+  }
+  if (s.k === 'pin') {
+    const a = areaOf(s.a), ts = liveTraps(a.id), left = ts.filter((t) => trapState(t) === 'todo').length;
+    const ll = areaPos(a).map((v) => v.toFixed(6));
+    return hd(esc(a.name)) + '<p class="sub" style="margin:0">罠 ' + ts.length + '基 ・ 今日まだ ' + left + '基</p><div class="g2"><button class="btn p" data-a="openarea" data-v="' + a.id + '">罠の位置を見る</button><a class="btn" href="' + gmap(ll) + '" target="_blank" rel="noopener" style="font-size:13px">Googleマップで案内</a></div><button class="btn s" data-a="savemap" data-v="' + a.id + '">' + (a.saved ? '地図を保存し直す（' + md(a.saved) + ' 保存済み）' : '圏外用に地図を保存する') + '</button>';
+  }
+  if (s.k === 'areas') {
+    let h = hd('罠場を編集') + '<p class="note">名前の変更、統合（ほかの罠場にまとめる）、分割（罠を選んで新しい罠場へ）、非表示ができます。</p>';
+    S.areas.forEach((a) => {
+      if (a.hidden) { h += '<div class="row" style="border-top:1px solid #EEE;padding-top:8px"><span style="flex:1;color:#666">' + esc(a.name) + '（非表示）</span><button class="btn s" data-a="unhide" data-v="' + a.id + '">戻す</button></div>'; return; }
+      const others = liveAreas().filter((o) => o.id !== a.id);
+      h += '<div style="border-top:1px solid #EEE;padding-top:8px;display:flex;flex-direction:column;gap:6px"><div class="row"><input class="inp" id="an_' + a.id + '" maxlength="10" value="' + esc(a.name) + '" aria-label="罠場の名前"><button class="btn s" style="height:44px" data-a="arename" data-v="' + a.id + '">名前変更</button></div><div class="row wrap">' +
+        (others.length ? '<select class="inp" id="am_' + a.id + '" aria-label="統合先" style="height:40px">' + others.map((o) => '<option value="' + o.id + '">' + esc(o.name) + ' へ</option>').join('') + '</select><button class="btn s" data-a="amerge" data-v="' + a.id + '">統合</button>' : '') + '<button class="btn s" data-a="asplit" data-v="' + a.id + '">分割</button><button class="btn s" data-a="ahide" data-v="' + a.id + '">非表示</button></div>';
+      if (s.split === a.id) h += '<div style="background:#F5F5F5;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px"><span class="note">新しい罠場へ移す罠を選ぶ</span>' + liveTraps(a.id).map((t) => '<label class="row" style="min-height:40px"><input type="checkbox" data-sp="' + t.id + '" style="width:22px;height:22px"> ' + esc(t.name) + '</label>').join('') + '<div class="row"><input class="inp" id="spname" maxlength="10" placeholder="新しい罠場の名前" aria-label="新しい罠場の名前"><button class="btn p s" style="height:44px" data-a="dosplit" data-v="' + a.id + '">分ける</button></div></div>';
+      h += '</div>';
+    });
+    return h + '<div class="row" style="border-top:1px solid #EEE;padding-top:8px"><input class="inp" id="newarea" maxlength="10" placeholder="新しい罠場の名前" aria-label="新しい罠場の名前"><button class="btn p s" style="height:44px" data-a="addarea">地図で場所を選ぶ</button></div>';
+  }
+  return '';
+}
+function render() {
+  const app = document.getElementById('app');
+  if (!document.getElementById('view')) app.innerHTML = '<div id="mapbox"></div><div id="mapui"></div><div id="view"></div><div id="sheetbox"></div><div id="toastbox"></div><nav id="nav"></nav>';
+  const $ = (id) => document.getElementById(id), view = $('view');
+  const vals = {}; if (ui.keep) app.querySelectorAll('input[id],select[id]').forEach((e) => { vals[e.id] = e.value; }); ui.keep = false;
+  const back = () => Object.keys(vals).forEach((id) => { const e = document.getElementById(id); if (e) e.value = vals[id]; });
+  const keep = {}; view.querySelectorAll('[data-keep]').forEach((e) => { keep[e.id] = [e.scrollLeft, e.scrollTop]; });
+  const vTop = view.scrollTop, vTab = view.dataset.tab;
+  $('toastbox').innerHTML = ui.toast ? '<div class="toast" role="status">' + esc(ui.toast) + '</div>' : '';
+  if (!S.me || member(S.me).pending) { view.innerHTML = S.me ? vPending() : vOnboard(); view.style.display = ''; $('mapbox').style.visibility = 'hidden'; $('mapui').innerHTML = ''; $('nav').style.display = 'none'; back(); return; }
+  const V = { home: vHome, check: vCheck, join: vJoin, assign: vAssign, list: vLists, set: vSet };
+  const tabs = [['home', 'ホーム'], ['map', '地図'], ['check', '見回り'], ['join', '参加'], ['list', 'リスト']];
+  const cur = ui.tab === 'assign' ? 'join' : ui.tab === 'set' ? 'home' : ui.tab, isMap = ui.tab === 'map';
+  $('nav').style.display = ''; $('nav').innerHTML = tabs.map((t) => '<button class="' + (cur === t[0] ? 'on' : '') + '" data-a="tab" data-v="' + t[0] + '">' + t[1] + '</button>').join('');
+  $('sheetbox').innerHTML = ui.sheet ? '<div class="sheet">' + vSheet() + '</div>' : '';
+  view.style.display = isMap ? 'none' : ''; $('mapbox').style.visibility = isMap ? 'visible' : 'hidden';
+  if (isMap) {
+    initMap();
+    if (map) { map.invalidateSize(); if (ui.goto) { map.setView(ui.goto.ll, ui.goto.z, { animate: false }); ui.goto = null; } drawMap(); drawHere(); drawDraft(); }
+    $('mapui').innerHTML = vMap() + (window.L ? '' : '<div class="mt" style="top:70px"><span class="mchip">地図を読み込めませんでした</span></div>');
+    view.dataset.tab = 'map'; back(); return;
+  }
+  $('mapui').innerHTML = ''; view.dataset.tab = ui.tab; view.innerHTML = V[ui.tab]();
+  view.scrollTop = vTab === ui.tab ? vTop : 0;
+  view.querySelectorAll('[data-keep]').forEach((e) => { if (keep[e.id]) { e.scrollLeft = keep[e.id][0]; e.scrollTop = keep[e.id][1]; } else if (e.dataset.keep === 'r') e.scrollLeft = e.scrollWidth; });
+  back();
+}
+// ---------- 操作 ----------
+const val = (id) => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
+function moveMember(name, gid) {
+  const A = getAssign(ui.adate);
+  A.groups.forEach((g) => { g.members = g.members.filter((n) => n !== name); });
+  const g = A.groups.find((x) => x.id === gid); if (g) g.members.push(name);
+  ui.sel = null;
+}
+const act = {
+  fb() { ui.tab = 'list'; ui.list = 'fb'; },
+  past() { ui.past = !ui.past; },
+  ns1() { ui.ns = true; }, ns0() { ui.ns = false; },
+  ns2() {
+    const n = val('nsn'), a = val('nss'), b = val('nse'); if (!n) return fail('次の猟期の名前を入れてください'); if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください');
+    S.archive.unshift({ name: S.season.name, start: S.season.start, end: S.season.end, traps: S.traps.map((t) => ({ name: t.name, type: t.type, area: t.area, lat: t.lat, lon: t.lon, by: t.by, date: t.date, note: t.note })) });
+    S.traps = []; S.checks = {}; S.join = {}; S.assign = {}; S.lists.forEach((l) => { if (l.id !== 'fb') l.items = []; });
+    S.season = { name: n, start: a, end: b }; ui.ns = false; log('猟期「' + n + '」を開始'); toast('「' + n + '」を始めました。前の猟期の罠の位置は記録に残っています');
+  },
+  zin() { if (map) map.zoomIn(); }, zout() { if (map) map.zoomOut(); },
+  czin() { ui.cz = Math.max(0, ui.cz - 1); chkRight(); }, czout() { ui.cz = Math.min(CZ.length - 1, ui.cz + 1); chkRight(); },
+  approver(el) { const m = member(el.dataset.n); m.approver = !m.approver; log(m.name + (m.approver ? ' に参加の許可を任せた' : ' の参加の許可を取り消し')); toast(m.name + (m.approver ? ' が参加を許可できるようになりました' : ' は参加を許可できなくなりました')); },
+  minfo(el) { ui.sheet = { k: 'member', n: el.dataset.n }; },
+  menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; },
+  markplace(el) { ui.place = { mark: el.dataset.v }; ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
+  addmarkdef() { const n = val('newmarkdef'); if (!n) return; S.markDefs.push({ id: uid(), label: n, ch: n.slice(0, 1) }); log('地図記号「' + n + '」を追加'); },
+  savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), by: S.me }); log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
+  delmark(el) { S.marks = S.marks.filter((m) => m.id !== el.dataset.v); log('地図記号を消した'); ui.sheet = null; },
+  routestart() { ui.place = 'route'; ui.rpts = []; ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、道筋の点を順にタップしてください'); },
+  routeundo() { ui.rpts.pop(); },
+  routedone() { if (ui.rpts.length < 2) return fail('2点以上タップしてください'); S.routes.push({ id: uid(), name: '', by: S.me, pts: ui.rpts.slice() }); log('歩く道筋を追加'); ui.place = null; ui.rpts = []; },
+  delroute(el) { S.routes = S.routes.filter((r) => r.id !== el.dataset.v); log('歩く道筋を消した'); ui.sheet = null; },
+  placecancel() { ui.place = null; ui.rpts = []; },
+  fitall() { ui.sheet = null; ui.pin = null; ui.trap = null; if (map) fitAll(); },
+  placehere() { if (!here) return; ui.sheet = { k: 'newtrap', lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
+  savemap(el) { saveTiles(areaOf(el.dataset.v)); },
+  saveseason() { const a = val('ps'), b = val('pe'); if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください'); S.season = { start: a, end: b }; log('猟期の期間を ' + md(a) + '〜' + md(b) + ' に変更'); toast('猟期の期間を決めました' + (dayDiff(a, b) > 62 ? '（2か月を超えています）' : '')); },
+  trialrep() { S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); member(S.me).role = '代表'; toast('試用のため、あなたを代表にしました'); },
+  hand1() { if (!val('handto')) return; ui.handover = val('handto'); }, hand0() { ui.handover = false; },
+  hand2() { const to = member(ui.handover); if (!to) return; member(S.me).role = ''; to.role = '代表'; log('代表を ' + to.name + ' に引き継いだ'); ui.handover = false; toast('代表を ' + to.name + ' に引き継ぎました'); },
+  setme() { const n = val('nick'), mail = val('mail'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('メールアドレスを正しく入れてください'); if (!n) return fail('ニックネームを入れてください'); if (S.members.some((m) => norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています。別の名前にしてください'); S.me = n; S.members.unshift({ name: n, role: '', attrs: {}, pending: true }); },
+  approveme() { delete member(S.me).pending; (S.join[D(0)] = S.join[D(0)] || {})[S.me] = true; toast('参加が許可されました'); },
+  approve(el) { const m = member(el.dataset.n); delete m.pending; log(m.name + ' の参加を許可'); toast(m.name + ' の参加を許可しました'); },
+  reject(el) { S.members = S.members.filter((m) => m.name !== el.dataset.n); log(el.dataset.n + ' の参加を断った'); },
+  tab(el) { ui.tab = el.dataset.v; ui.sheet = null; ui.place = null; ui.rpts = []; ui.sel = null; ui.trap = null; ui.pin = null; ui.reset = false; ui.handover = false; ui.ns = false; },
+  close() { ui.sheet = null; ui.trap = null; ui.pin = null; ui.optEdit = false; },
+  tick(el) { const it = S.lists.find((l) => l.id === el.dataset.l).items.find((i) => i.id === el.dataset.i); it.done = !it.done; it.doneBy = it.done ? S.me : ''; },
+  additem(el) { const t = val('add_' + el.dataset.l); if (!t) return; S.lists.find((l) => l.id === el.dataset.l).items.push({ id: uid(), text: t, by: S.me, done: false }); },
+  list(el) { ui.list = el.dataset.v; },
+  addlist() { const n = val('newlist'); if (!n) return; const id = uid(); S.lists.push({ id: id, name: n, items: [] }); ui.list = id; log('リスト「' + n + '」を追加'); },
+  cell(el) { ui.sheet = { k: 'cell', t: el.dataset.t, d: el.dataset.d }; },
+  opt(el) {
+    const o = optOf(el.dataset.v), s = ui.sheet;
+    if (!ui.optEdit && !inSeason(s.d)) return fail('猟期の外の日には入力できません');
+    if (ui.optEdit) { o.hidden = !o.hidden; log('見回りの項目「' + o.label + '」を' + (o.hidden ? '使わないに' : '使うに') + '変更'); return; }
+    const c = S.checks[s.t] = S.checks[s.t] || {}, prev = c[s.d];
+    c[s.d] = { o: o.id, by: S.me, with: companions(s.d), at: Date.now(), hist: prev ? [{ o: prev.o, by: prev.by, with: prev.with, at: prev.at }].concat(prev.hist || []).slice(0, 5) : [] };
+    const co = c[s.d].with; ui.sheet = null; if (co.length) toast('同じ組の ' + co.join('、') + ' の分としても記録しました');
+  },
+  clearcell() { const s = ui.sheet; delete S.checks[s.t][s.d]; ui.sheet = null; },
+  who() { ui.sheet = { k: 'who', t: ui.sheet.t, d: ui.sheet.d }; },
+  optedit() { ui.optEdit = !ui.optEdit; },
+  addopt() { const n = val('newopt'); if (!n) return; S.opts.push({ id: uid(), label: n, color: '#6B716E', kind: 'ok' }); log('見回りの項目「' + n + '」を追加'); },
+  trapinfo(el) { ui.sheet = { k: 'trap', t: el.dataset.t }; },
+  tomap(el) { const t = S.traps.find((x) => x.id === el.dataset.t); ui.tab = 'map'; ui.trap = t.id; ui.sheet = { k: 'trap', t: t.id }; ui.goto = { ll: [t.lat, t.lon], z: 17 }; },
+  tocheck(el) { ui.tab = 'check'; ui.sheet = { k: 'cell', t: el.dataset.t, d: D(0) }; ui.trap = null; },
+  join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
+  attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
+  addattr() { const n = val('newattr'); if (!n) return; S.attrDefs.push({ id: uid(), label: n, mark: n.slice(0, 1), color: '' }); log('人の情報の項目「' + n + '」を追加'); },
+  adate(el) { ui.adate = el.dataset.v; ui.sel = null; },
+  pick(el) { ui.sel = ui.sel === el.dataset.n ? null : el.dataset.n; },
+  drop(el) { if (ui.sel) { moveMember(ui.sel, el.dataset.g); getAssign(ui.adate); } },
+  garea(el) { const g = getAssign(ui.adate).groups.find((x) => x.id === el.dataset.g), i = g.areas.indexOf(el.dataset.v); if (i < 0) g.areas.push(el.dataset.v); else g.areas.splice(i, 1); },
+  addgrp() { getAssign(ui.adate).groups.push({ id: uid(), areas: [], members: [] }); },
+  delgrp(el) { const A = getAssign(ui.adate); A.groups = A.groups.filter((g) => g.id !== el.dataset.g); },
+  decide() { const A = getAssign(ui.adate); A.done = true; log(md(ui.adate) + ' の振り分けを決定'); toast('決定しました。組に入った人のホーム「やること」に入ります'); },
+  rename() { const n = val('rename'); if (!n || n === S.me) return; if (S.members.some((m) => m.name !== S.me && norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています'); const old = S.me; member(old).name = n; S.me = n; Object.values(S.join).forEach((j) => { if (j[old]) { j[n] = true; delete j[old]; } }); Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { g.members = g.members.map((x) => (x === old ? n : x)); })); toast('ニックネームを変えました'); },
+  addrole() { const n = val('newrole'); if (!n || S.roles.includes(n)) return; S.roles.push(n); log('役職「' + n + '」を追加'); },
+  addtype() { const n = val('newtype'); if (!n) return; S.types.push({ id: uid(), label: n, ch: n.slice(0, 1), shape: 'c' }); log('罠の種類「' + n + '」を追加'); },
+  reset1() { ui.reset = true; }, reset0() { ui.reset = false; },
+  reset2() { S = seed(); ui.tab = 'home'; ui.reset = false; },
+  here() { startHere(); },
+  openarea(el) { const a = areaOf(el.dataset.v), ps = liveTraps(a.id).map((t) => [t.lat, t.lon]); ui.sheet = null; ui.pin = null; if (ps.length > 1) map.fitBounds(L.latLngBounds(ps).pad(0.4), { maxZoom: 17 }); else map.setView(ps[0] || areaPos(a), 16); if (map.getZoom() < ZT) map.setZoom(ZT); },
+  place() { ui.place = ui.place ? null : 'trap'; ui.sheet = null; ui.trap = null; if (ui.place && map && map.getZoom() < ZT) toast('地図を拡大してから、罠の場所をタップしてください'); },
+  savetrap() { const s = ui.sheet, n = '', id = uid(); S.traps.push({ id: id, name: n, type: val('ttype'), area: val('tarea'), lat: s.lat, lon: s.lon, by: S.me, date: D(0), note: val('tnote') }); (S.checks[id] = {})[D(0)] = { o: 'set', by: S.me, with: companions(D(0)), at: Date.now(), hist: [] }; fixNames(); log('罠「' + S.traps[S.traps.length - 1].name + '」を設置'); ui.sheet = { k: 'trap', t: id }; ui.trap = id; if (map && map.getZoom() < ZT) ui.goto = { ll: [s.lat, s.lon], z: 16 }; },
+  mvtrap(el) { const t = S.traps.find((x) => x.id === el.dataset.t), to = val('mvarea'); if (to === t.area) return; t.area = to; log('罠「' + t.name + '」を' + areaOf(to).name + 'へ移動'); toast(areaOf(to).name + ' へ移しました'); },
+  gone(el) { const t = S.traps.find((x) => x.id === el.dataset.t); t.gone = D(0); log('罠「' + t.name + '」を地図から外した'); ui.sheet = null; ui.trap = null; toast(t.name + ' を外しました。今日からの見回りは「見回り不要」になります'); },
+  gone1() { ui.sheet.cg = true; }, gone0() { ui.sheet.cg = false; },
+  ungone(el) { const t = S.traps.find((x) => x.id === el.dataset.t); delete t.gone; log('罠「' + t.name + '」を地図に戻した'); },
+  areas() { ui.sheet = ui.sheet && ui.sheet.k === 'areas' ? null : { k: 'areas' }; ui.pin = null; },
+  arename(el) { const a = areaOf(el.dataset.v), n = val('an_' + a.id); if (!n || n === a.name) return; log('罠場「' + a.name + '」を「' + n + '」に変更'); a.name = n; },
+  amerge(el) { const a = areaOf(el.dataset.v), to = areaOf(val('am_' + a.id)); S.traps.forEach((t) => { if (t.area === a.id) t.area = to.id; }); a.hidden = true; Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { if (g.areas.includes(a.id)) { g.areas = g.areas.filter((x) => x !== a.id); if (!g.areas.includes(to.id)) g.areas.push(to.id); } })); log('罠場「' + a.name + '」を「' + to.name + '」へ統合'); toast(a.name + ' を ' + to.name + ' にまとめました'); },
+  asplit(el) { ui.sheet.split = ui.sheet.split === el.dataset.v ? null : el.dataset.v; },
+  dosplit(el) { const a = areaOf(el.dataset.v), n = val('spname'), ids = Array.from(document.querySelectorAll('[data-sp]:checked')).map((c) => c.dataset.sp); if (!n) return fail('新しい罠場の名前を入れてください'); if (!ids.length) return fail('移す罠を選んでください'); const id = uid(); const ap = areaPos(a); S.areas.push({ id: id, name: n, lat: ap[0], lon: ap[1] }); S.traps.forEach((t) => { if (ids.includes(t.id)) t.area = id; }); log('罠場「' + a.name + '」から「' + n + '」を分割'); ui.sheet.split = null; toast(n + ' を作りました'); },
+  ahide(el) { const a = areaOf(el.dataset.v); if (liveTraps(a.id).length) return fail('罠が残っています。先に統合するか、罠を移してください'); a.hidden = true; log('罠場「' + a.name + '」を非表示'); },
+  unhide(el) { areaOf(el.dataset.v).hidden = false; },
+  addarea() { const n = val('newarea'); if (!n) return fail('新しい罠場の名前を入れてください'); ui.place = { name: n }; ui.sheet = null; },
+};
+let pressTimer = null, pressed = false;
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]'); if (!el) return;
+  if (pressed) { pressed = false; return; }
+  const f = act[el.dataset.a]; if (!f) return;
+  f(el, e); save(); render();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.c === 'role') { const m = member(t.dataset.n); m.role = t.value; log(m.name + ' の役職を「' + (t.value || 'なし') + '」に変更'); save(); render(); }
+  if (t.id === 'adate' && t.value) { ui.adate = t.value; ui.sel = null; render(); }
+});
+document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; const b = e.target.parentElement.querySelector('button[data-a]'); if (b) b.click(); });
+// マスの長押しで入力者を見る
+['pointerup', 'pointercancel', 'pointermove'].forEach((n) => document.addEventListener(n, (e) => { if (n === 'pointermove' && Math.abs(e.movementX) + Math.abs(e.movementY) < 4) return; clearTimeout(pressTimer); }));
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('.cell')) e.preventDefault(); });
+// パソコンではドラッグでも振り分けられる
+document.addEventListener('dragstart', (e) => { const c = e.target.closest('[data-a="pick"]'); if (c) { ui.sel = c.dataset.n; e.dataTransfer.setData('text/plain', c.dataset.n); } });
+document.addEventListener('dragover', (e) => { if (e.target.closest('[data-a="drop"]')) e.preventDefault(); });
+document.addEventListener('drop', (e) => { const g = e.target.closest('[data-a="drop"]'); if (!g || !ui.sel) return; e.preventDefault(); moveMember(ui.sel, g.dataset.g); save(); render(); });
+fixNames();
+render();
