@@ -36,6 +36,13 @@ function doPost(e) {
   catch (err) { return out_({ err: String(err) }); }
   finally { lock.releaseLock(); }
 }
+// 開発の担当が要望を読むための窓口。要望の文・日付・「私も」の人数・対応済みかだけを返す（名前やメールは返さない）
+function doGet(e) {
+  if (!e || !e.parameter || e.parameter.a !== 'feedback') return out_({ ok: true });
+  var d = data_(), a = [], k, x;
+  for (k in d.idx) if (k.indexOf('items/fb/') === 0) { x = get_(d, k); if (x) a.push({ text: String(x.text || ''), at: x.at || '', votes: (x.votes || []).length, done: !!x.done }); }
+  return out_({ feedback: a });
+}
 var MH = ['メール', 'ニックネーム', '確認コード', '合言葉', '失敗回数', '登録日時'], DH = ['key', 'json', 't', 'by', 'rev'];
 function members_() { var s = sheet_('会員', MH); return { s: s, v: s.getDataRange().getValues() }; }
 function data_() {
