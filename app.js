@@ -148,7 +148,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-15';
+const VER = '12/28-16';
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function browserNote() {
@@ -183,12 +183,14 @@ function vHome() {
   return h + '</div>';
 }
 function itemsHtml(L) {
-  return L.items.slice().sort((a, b) => a.done - b.done).map((it) => '<button class="item' + (it.done ? ' done' : '') + '" data-a="tick" data-l="' + L.id + '" data-i="' + it.id + '"><span class="box' + (it.done ? ' on' : '') + '">' + (it.done ? '✓' : '') + '</span><span><span class="t">' + esc(it.text) + '</span><br><span class="m">追加：' + esc(it.by) + (it.done && it.doneBy ? ' ・ 完了：' + esc(it.doneBy) : '') + '</span></span></button>').join('');
+  const fb = L.id === 'fb', nv = (it) => (it.votes || []).length;
+  return L.items.slice().sort((a, b) => a.done - b.done || (fb ? nv(b) - nv(a) : 0)).map((it) => '<div' + (fb ? ' style="display:flex;align-items:center;gap:8px"' : '') + '><button class="item' + (it.done ? ' done' : '') + '" style="flex:1" data-a="tick" data-l="' + L.id + '" data-i="' + it.id + '"><span class="box' + (it.done ? ' on' : '') + '">' + (it.done ? '✓' : '') + '</span><span><span class="t">' + esc(it.text) + '</span><br><span class="m">追加：' + esc(it.by) + (it.at ? '（' + md(it.at) + '）' : '') + (it.done && it.doneBy ? ' ・ 完了：' + esc(it.doneBy) : '') + '</span></span></button>' +
+    (fb ? '<button class="btn s' + ((it.votes || []).includes(S.me) ? ' p' : '') + '" style="flex:none" data-a="vote" data-i="' + it.id + '" aria-label="同じ要望に賛成">私も ' + nv(it) + '</button>' : '') + '</div>').join('');
 }
 const addRow = (lid, ph) => '<div class="row" style="margin-top:12px"><input class="inp" id="add_' + lid + '" placeholder="' + ph + '" aria-label="' + ph + '"><button class="btn p s" style="height:44px" data-a="additem" data-l="' + lid + '">追加</button></div>';
 function vLists() {
   const L = S.lists.find((l) => l.id === ui.list) || S.lists[0];
-  return '<div class="pad"><h1>リスト</h1><div class="seg">' + S.lists.map((l) => '<button class="chip' + (l.id === L.id ? ' on' : '') + '" data-a="list" data-v="' + l.id + '">' + esc(l.name) + '</button>').join('') + '</div>' + (L.id === 'fb' ? '<p class="sub">使いにくい所、ほしい機能、直してほしい所を書いてください。誰が書いたかは名前で残ります。対応したものにはチェックを付けます。</p>' + '<button class="btn s" style="margin-bottom:8px" data-a="fbcopy">要望をまとめてコピー</button>' : '') + itemsHtml(L) + addRow(L.id, L.id === 'fb' ? '要望を書く' : esc(L.name) + 'に追加') +
+  return '<div class="pad"><h1>リスト</h1><div class="seg">' + S.lists.map((l) => '<button class="chip' + (l.id === L.id ? ' on' : '') + '" data-a="list" data-v="' + l.id + '">' + esc(l.name) + '</button>').join('') + '</div>' + (L.id === 'fb' ? '<p class="sub">使いにくい所、ほしい機能、直してほしい所を書いてください。<b>書く前に、下の一覧に同じ要望がないか見てください。同じなら「私も」を押します。</b>対応したものにはチェックを付けます。</p>' + '<button class="btn s" style="margin-bottom:8px" data-a="fbcopy">要望をまとめてコピー</button>' : '') + itemsHtml(L) + addRow(L.id, L.id === 'fb' ? '要望を書く' : esc(L.name) + 'に追加') +
     '<h2>リストの種類を増やす</h2><div class="row"><input class="inp" id="newlist" placeholder="例：持ち物" aria-label="新しいリストの名前"><button class="btn s" style="height:44px" data-a="addlist">追加</button></div></div>';
 }
 const chkRight = () => setTimeout(() => { const c = document.getElementById('chk'); if (c) c.scrollLeft = c.scrollWidth; }, 0);
@@ -485,7 +487,8 @@ const act = {
   tab(el) { ui.tab = el.dataset.v; ui.sheet = null; ui.place = null; ui.rpts = []; ui.sel = null; ui.trap = null; ui.pin = null; ui.reset = false; ui.handover = false; ui.ns = false; },
   close() { ui.sheet = null; ui.trap = null; ui.pin = null; ui.optEdit = false; },
   tick(el) { const it = S.lists.find((l) => l.id === el.dataset.l).items.find((i) => i.id === el.dataset.i); it.done = !it.done; it.doneBy = it.done ? S.me : ''; },
-  additem(el) { const t = val('add_' + el.dataset.l); if (!t) return; S.lists.find((l) => l.id === el.dataset.l).items.push({ id: uid(), text: t, by: S.me, done: false }); },
+  additem(el) { const t = val('add_' + el.dataset.l); if (!t) return; const l = S.lists.find((x) => x.id === el.dataset.l); if (l.id === 'fb' && l.items.some((i) => norm(i.text) === norm(t))) return fail('同じ要望がすでにあります。下の一覧で「私も」を押してください'); l.items.push({ id: uid(), text: t, by: S.me, at: D(0), done: false }); },
+  vote(el) { const it = S.lists.find((x) => x.id === 'fb').items.find((i) => i.id === el.dataset.i); it.votes = it.votes || []; if (it.votes.includes(S.me)) it.votes = it.votes.filter((n) => n !== S.me); else it.votes.push(S.me); },
   list(el) { ui.list = el.dataset.v; },
   addlist() { const n = val('newlist'); if (!n) return; const id = uid(); S.lists.push({ id: id, name: n, items: [] }); ui.list = id; log('リスト「' + n + '」を追加'); },
   cell(el) { ui.sheet = { k: 'cell', t: el.dataset.t, d: el.dataset.d }; },
@@ -506,7 +509,7 @@ const act = {
   tocheck(el) { ui.tab = 'check'; ui.sheet = { k: 'cell', t: el.dataset.t, d: D(0) }; ui.trap = null; },
   join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
   attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
-  fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
+  fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + (i.at ? ' ' + md(i.at) : '') + ((i.votes || []).length ? ' ・ 私も' + i.votes.length + '人' : '') + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
   update() { toast('最新版を取りに行きます…'); const go = () => { location.href = location.pathname + '?v=' + Date.now(); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); },
   lochelp() { ui.sheet = { k: 'lochelp' }; },
   jall() { ui.jall = !ui.jall; },
