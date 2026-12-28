@@ -29,7 +29,6 @@ function sheet_(name, head) {
   return s;
 }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-function doGet() { return out_({ ok: true }); }
 function doPost(e) {
   var lock = LockService.getScriptLock(); lock.waitLock(25000);
   try { var q = JSON.parse(e.postData.contents); return out_(API_[q.a] ? API_[q.a](q) : { err: '不明な操作です' }); }
