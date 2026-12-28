@@ -155,7 +155,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-68';
+const VER = '12/28-69';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -199,9 +199,10 @@ function sunTimes(iso, lat, lon) {
   return { rise: f(720 - 4 * (lon + ha) - eq), set: f(720 - 4 * (lon - ha) - eq) };
 }
 function sunBox() {
-  const as = liveAreas(), pos = here ? [here.lat, here.lon] : as.length ? [as.reduce((p, a) => p + areaPos(a)[0], 0) / as.length, as.reduce((p, a) => p + areaPos(a)[1], 0) / as.length] : [35.3, 140.0];
+  // 千葉県の時刻として、暦で使われる千葉市（県庁）の位置で出す
+  const pos = [35.6047, 140.1233];
   const row = (n, lab) => { const t = sunTimes(D(n), pos[0], pos[1]); return t ? '<span style="color:#666">' + lab + '</span><span>日の出 <b>' + t.rise + '</b></span><span>日の入り <b>' + t.set + '</b></span>' : ''; };
-  return '<div style="border:1px solid #DDD;border-radius:12px;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 14px;font-size:15px">' + row(0, '今日') + row(1, '明日') + '<span class="note" style="grid-column:1/-1;margin:0;font-size:12px">' + (here ? '現在地' : as.length ? '罠場のあたり' : '千葉県南部') + 'での計算値（1〜2分の差が出ることがあります）</span></div>';
+  return '<div style="border:1px solid #DDD;border-radius:12px;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 14px;font-size:15px"><b style="grid-column:1/-1;font-size:13px">千葉県（千葉市）の日の出・日の入り</b>' + row(0, '今日') + row(1, '明日') + '</div>';
 }
 function vHome() {
   let h = '<div class="pad"><div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
