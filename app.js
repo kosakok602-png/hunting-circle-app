@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-36';
+const VER = '12/28-37';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -208,10 +208,17 @@ function itemsHtml(L) {
     (fb ? '<button class="btn s' + ((it.votes || []).includes(S.me) ? ' p' : '') + '" style="flex:none" data-a="vote" data-i="' + it.id + '" aria-label="同じ要望に賛成">私も ' + nv(it) + '</button>' : '') + '</div>').join('');
 }
 const addRow = (lid, ph) => '<div class="row" style="margin-top:12px"><input class="inp" id="add_' + lid + '" placeholder="' + ph + '" aria-label="' + ph + '"><button class="btn p s" style="height:44px" data-a="additem" data-l="' + lid + '">追加</button></div>';
+// 種類などを消すための小さなボタンの列。1回押すと確認になり、もう1回で消える
+function delChips(kind, items) {
+  if (!items.length) return '';
+  return '<div class="row wrap" style="gap:6px">' + items.map((x) => { const k = kind + ':' + x.id, on = ui.delq === k; return '<button class="btn s' + (on ? ' warn' : '') + '" style="height:36px;padding:0 10px;font-size:13px" data-a="delx" data-k="' + kind + '" data-v="' + esc(x.id) + '">' + (on ? '「' + esc(x.label) + '」を本当に消す' : esc(x.label) + ' ×') + '</button>'; }).join('') + (ui.delq && ui.delq.indexOf(kind + ':') === 0 ? '<button class="btn s" style="height:36px;padding:0 10px;font-size:13px" data-a="delx0">やめる</button>' : '') + '</div>';
+}
 function vLists() {
   const L = S.lists.find((l) => l.id === ui.list) || S.lists[0];
   return '<div class="pad"><h1>リスト</h1><div class="seg">' + S.lists.map((l) => '<button class="chip' + (l.id === L.id ? ' on' : '') + '" data-a="list" data-v="' + l.id + '">' + esc(l.name) + '</button>').join('') + '</div>' + (L.id === 'fb' ? '<p class="sub">使いにくい所、ほしい機能、直してほしい所を書いてください。<b>書く前に、下の一覧に同じ要望がないか見てください。同じなら「私も」を押します。</b>対応したものにはチェックを付けます。</p>' + '<button class="btn s" style="margin-bottom:8px" data-a="fbcopy">要望をまとめてコピー</button>' : '') + itemsHtml(L) + addRow(L.id, L.id === 'fb' ? '要望を書く' : esc(L.name) + 'に追加') +
-    '<h2>リストの種類を増やす</h2><div class="row"><input class="inp" id="newlist" placeholder="例：持ち物" aria-label="新しいリストの名前"><button class="btn s" style="height:44px" data-a="addlist">追加</button></div></div>';
+    (L.id !== 'fb' && L.items.some((i) => i.done) ? '<div style="margin-top:12px">' + delChips('done', [{ id: L.id, label: '完了したもの（' + L.items.filter((i) => i.done).length + '件）' }]) + '</div>' : '') +
+    '<h2>リストの種類を増やす</h2><div class="row"><input class="inp" id="newlist" placeholder="例：持ち物" aria-label="新しいリストの名前"><button class="btn s" style="height:44px" data-a="addlist">追加</button></div>' +
+    (S.lists.some((l) => !['todo', 'shop', 'fb'].includes(l.id)) ? '<h2>リストの種類を消す</h2><p class="sub">中の項目ごと消えます。ToDo・買い物・アプリへの要望は消せません。</p>' + delChips('list', S.lists.filter((l) => !['todo', 'shop', 'fb'].includes(l.id)).map((l) => ({ id: l.id, label: l.name }))) : '') + '</div>';
 }
 const chkRight = () => setTimeout(() => { const c = document.getElementById('chk'); if (c) c.scrollLeft = c.scrollWidth; }, 0);
 const CZ = [3, 4, 5, 7], SHORT = { 'からはじき再設置': '空再', 'からはじき撤去': '空撤', '捕獲撤去': '捕獲', '見回り不要': '不要' };
@@ -288,11 +295,11 @@ function vSet() {
   const noRole = actives().filter((m) => !m.role);
   if (lead) h += '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>ほかの人に役職を付ける</b>' + (noRole.length ? '<div class="row"><select class="inp" id="rolewho" aria-label="役職を付ける人">' + noRole.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><select class="inp" id="rolewhat" aria-label="付ける役職">' + S.roles.filter((r) => r !== '代表').map((r) => '<option>' + esc(r) + '</option>').join('') + '</select></div><button class="btn p" data-a="giverole">この役職を付ける</button>' : '<p class="note" style="margin:0">役職のない人がいません。</p>') + '<p class="note" style="margin:0">外すときや変えるときは、上の一覧で選び直します。代表を替えるときは、下の「代表を引き継ぐ」を使います。</p></div>';
   if (lead) h += '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>役職の種類と権限</b><p class="note" style="margin:0">「できる」にした役職の人は、役職を付ける・増やす、参加の許可ができます。</p>' +
-    S.roles.map((r) => '<div class="row" style="justify-content:space-between;min-height:44px;border-bottom:1px solid #DDD"><span>' + esc(r) + '</span>' + (r === '代表' ? '<span style="font-size:14px;font-weight:700">できる（固定）</span>' : '<button class="btn s' + (leadRole(r) ? ' p' : '') + '" data-a="leadrole" data-v="' + esc(r) + '">' + (leadRole(r) ? 'できる' : 'できない') + '</button>') + '</div>').join('') +
+    S.roles.map((r) => '<div class="row" style="justify-content:space-between;min-height:44px;border-bottom:1px solid #DDD"><span>' + esc(r) + '</span>' + (r === '代表' ? '<span style="font-size:14px;font-weight:700">できる（固定）</span>' : '<span style="display:flex;gap:6px"><button class="btn s' + (leadRole(r) ? ' p' : '') + '" data-a="leadrole" data-v="' + esc(r) + '">' + (leadRole(r) ? 'できる' : 'できない') + '</button><button class="btn s' + (ui.delq === 'role:' + r ? ' warn' : '') + '" data-a="delx" data-k="role" data-v="' + esc(r) + '" aria-label="' + esc(r) + 'を消す">' + (ui.delq === 'role:' + r ? '本当に消す' : '×') + '</button></span>') + '</div>').join('') +
     '<div class="row"><input class="inp" id="newrole" maxlength="8" placeholder="役職を増やす（例：車両係）" aria-label="新しい役職"></div><label class="row" style="gap:10px;font-size:15px"><input type="checkbox" id="newrolelead" style="width:22px;height:22px"><span>この役職も、役職を付けたり増やしたりできる</span></label><button class="btn s" data-a="addrole">役職を追加</button></div>';
   if (rep) h += '<h2>代表を引き継ぐ</h2><p class="sub">代表は1人です。引き継ぐと、あなたは代表ではなくなります。</p>' + (ui.handover ? '<div class="row wrap"><button class="btn warn" data-a="hand2">' + esc(ui.handover) + ' に引き継ぐ</button><button class="btn" data-a="hand0">やめる</button></div>' : '<div class="row"><select class="inp" id="handto" aria-label="引き継ぐ相手">' + others.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="hand1">引き継ぐ</button></div>');
   else if (!API) h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
-  h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button></div>' +
+  h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button></div><p class="sub" style="margin-top:10px">種類を消す（使っている罠がある種類は消せません）</p>' + delChips('type', S.types.map((t) => ({ id: t.id, label: t.label }))) +
     '<h2>位置情報</h2><p class="sub">現在地が出ないときは、ここから設定の手順を開けます。</p><button class="btn s" data-a="lochelp">位置情報の設定を開く</button>' +
     verLine() +
     '<h2>変更の履歴</h2>' + (S.log.length ? S.log.slice(0, 20).map((l) => '<div class="log">' + new Date(l.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + esc(l.by) + '：' + esc(l.what) + '</div>').join('') : '<p class="sub">まだありません</p>') +
@@ -449,7 +456,7 @@ function vSheet() {
     return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && !leadRole(m.role) ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '') + (isLead() && m.name !== S.me && m.role !== '代表' ? (s.cd ? '<div class="row wrap"><button class="btn s warn" data-a="delmember" data-n="' + esc(m.name) + '">本当に外す</button><button class="btn s" data-a="delmember0">やめる</button></div>' : '<button class="btn s warn" data-a="delmember1">このメンバーを外す（重複した名前の整理など）</button>') : '');
   }
   if (s.k === 'menu') {
-    return hd('駐車場・目印などを置く') + '<b style="font-size:14px">置くものを選ぶ（罠以外）</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div>' +
+    return hd('駐車場・目印などを置く') + '<b style="font-size:14px">置くものを選ぶ（罠以外）</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div><b style="font-size:14px">記号の種類を消す</b>' + delChips('markdef', S.markDefs.map((d) => ({ id: d.id, label: d.label }))) + '<p class="note" style="margin:0">地図に置いてある種類は消せません。先に記号を消すか、種類を変えてください。</p>' +
       '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>' +
       '<b style="font-size:14px">ジオグラフィカと連携（GPXファイル）</b><div class="row wrap"><button class="btn s" data-a="gpxout">罠・記号を書き出す</button><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">ファイルを読み込む<input type="file" id="gpxin" accept=".gpx,.kml,.xml,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml,application/xml,application/octet-stream" style="display:none"></label></div><p class="note" style="margin:0">書き出したファイルをジオグラフィカで開くと、罠や駐車場がマーカーとして入ります。読み込むと、ジオグラフィカのマーカーが「分岐・目印」として、トラックが道筋として入ります。</p>';
   }
@@ -548,6 +555,22 @@ const act = {
   marknote(el) { const m = S.marks.find((x) => x.id === el.dataset.v); m.note = val('mnote2'); log('記号のひとことを変更'); toast('ひとことを保存しました'); },
   markmove(el) { ui.place = { move: el.dataset.v }; ui.toast = ''; ui.sheet = { k: 'how', pl: ui.place }; },
   movehere() { if (here && ui.place && ui.place.move) moveMark(ui.place.move, +here.lat.toFixed(6), +here.lon.toFixed(6)); },
+  delx0() { ui.delq = null; ui.keep = true; },
+  delx(el) {
+    const k = el.dataset.k, v = el.dataset.v, key = k + ':' + v; ui.keep = true;
+    const stop = (m) => { ui.delq = null; fail(m); };
+    if (k === 'markdef') { const n = S.marks.filter((m) => m.kind === v).length; if (n) return stop('この種類の記号が地図に' + n + '個あります。先に記号を消すか、種類を変えてください'); if (S.markDefs.length < 2) return stop('最後の1つは消せません'); }
+    if (k === 'type') { const n = S.traps.filter((t) => t.type === v && !t.gone).length; if (n) return stop('この種類の罠が' + n + '基あります。先に罠の種類を変えてください'); if (S.types.length < 2) return stop('最後の1つは消せません'); }
+    if (k === 'role') { const n = S.members.filter((m) => m.role === v).length; if (v === '代表') return stop('代表は消せません'); if (n) return stop('この役職の人が' + n + '人います。先に役職を外してください'); }
+    if (ui.delq !== key) { ui.delq = key; return; }
+    ui.delq = null;
+    if (k === 'markdef') { const d = S.markDefs.find((x) => x.id === v); S.markDefs = S.markDefs.filter((x) => x !== d); log('地図記号の種類「' + d.label + '」を消した'); }
+    else if (k === 'type') { const d = S.types.find((x) => x.id === v); S.types = S.types.filter((x) => x !== d); log('罠の種類「' + d.label + '」を消した'); }
+    else if (k === 'role') { S.roles = S.roles.filter((r) => r !== v); S.leadRoles = S.leadRoles.filter((r) => r !== v); log('役職「' + v + '」を消した'); }
+    else if (k === 'list') { const l = S.lists.find((x) => x.id === v); S.lists = S.lists.filter((x) => x !== l); if (ui.list === v) ui.list = 'todo'; log('リスト「' + l.name + '」を消した'); }
+    else if (k === 'done') { const l = S.lists.find((x) => x.id === v), n = l.items.filter((i) => i.done).length; l.items = l.items.filter((i) => !i.done); log('リスト「' + l.name + '」の完了した' + n + '件を消した'); }
+    toast('消しました');
+  },
   howtap() { ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
   howhere() { if (here) return ui.place === 'trap' ? act.placehere() : ui.place.move ? act.movehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
   howfind() { ui.sheet = { k: 'find', pl: ui.sheet.pl, res: [] }; },
