@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-30';
+const VER = '12/28-31';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -417,8 +417,12 @@ function vSheet() {
       '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>' +
       '<b style="font-size:14px">ジオグラフィカと連携（GPXファイル）</b><div class="row wrap"><button class="btn s" data-a="gpxout">罠・記号を書き出す</button><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">ファイルを読み込む<input type="file" id="gpxin" accept=".gpx,.kml,.xml,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml,application/xml,application/octet-stream" style="display:none"></label></div><p class="note" style="margin:0">書き出したファイルをジオグラフィカで開くと、罠や駐車場がマーカーとして入ります。読み込むと、ジオグラフィカのマーカーが「分岐・目印」として、トラックが道筋として入ります。</p>';
   }
+  if (s.k === 'how') {
+    const nm = s.pl === 'trap' ? '罠' : esc(markDef(s.pl.mark).label);
+    return hd('「' + nm + '」の場所の決め方') + '<button class="btn p" data-a="howtap">地図をタップして決める</button><button class="btn s" data-a="howhere">今いる場所（現在地）にする</button><button class="btn s" data-a="howfind">住所・Googleマップのリンクで探す</button><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップを開いて場所を選ぶ ›</a><p class="note" style="margin:0">Googleマップで選ぶとき：場所を長押し →「共有」→「コピー」。このアプリに戻って「住所・Googleマップのリンクで探す」に貼り付けます。</p>';
+  }
   if (s.k === 'find') {
-    return hd('住所・リンクで場所を探す') + '<p class="note" style="margin:0">住所や施設名、Googleマップの共有リンク、座標（例：35.2075, 140.0325）のどれかを入れます。</p><div class="row"><input class="inp" id="findq" value="' + esc(s.q || '') + '" placeholder="住所 ／ Googleマップのリンク" aria-label="住所またはリンク"><button class="btn p" style="height:44px" data-a="findgo">探す</button></div>' +
+    return hd('住所・リンクで場所を探す') + '<p class="note" style="margin:0">住所や施設名、Googleマップの共有リンク、座標（例：35.2075, 140.0325）のどれかを入れます。</p><div class="row"><input class="inp" id="findq" value="' + esc(s.q || '') + '" placeholder="住所 ／ Googleマップのリンク" aria-label="住所またはリンク"><button class="btn p" style="height:44px" data-a="findgo">探す</button></div><div class="row wrap"><button class="btn s" data-a="findpaste">コピーしたものを貼り付けて探す</button><a class="btn s" style="text-decoration:none;display:inline-flex;align-items:center" href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップを開く ›</a></div>' +
       (s.busy ? '<p class="note">探しています…</p>' : '') + (s.msg ? '<p class="note" style="color:#B3261E">' + esc(s.msg) + '</p>' : '') +
       (s.res || []).map((r, i) => '<button class="item" data-a="findpick" data-i="' + i + '"><span class="box">›</span><span><span class="t">' + esc(r.title) + '</span><br><span class="m">' + r.lat.toFixed(5) + ', ' + r.lon.toFixed(5) + '</span></span></button>').join('') +
       '<p class="note" style="margin:0">Googleマップでは、場所を長押し →「共有」→「コピー」でリンクを取れます。住所の検索には国土地理院の検索を使います。</p>';
@@ -503,7 +507,10 @@ const act = {
   approver(el) { const m = member(el.dataset.n); m.approver = !m.approver; log(m.name + (m.approver ? ' に参加の許可を任せた' : ' の参加の許可を取り消し')); toast(m.name + (m.approver ? ' が参加を許可できるようになりました' : ' は参加を許可できなくなりました')); },
   minfo(el) { ui.sheet = { k: 'member', n: el.dataset.n }; },
   menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; },
-  markplace(el) { ui.place = { mark: el.dataset.v }; ui.sheet = null; if (here) { /* 上に「現在地に置く」が出る */ } else if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください。今いる場所に置くときは、先に「現在地」を押します'); },
+  markplace(el) { ui.place = { mark: el.dataset.v }; ui.toast = ''; ui.sheet = { k: 'how', pl: ui.place }; },
+  howtap() { ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください'); },
+  howhere() { if (here) return ui.place === 'trap' ? act.placehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
+  howfind() { ui.sheet = { k: 'find', pl: ui.sheet.pl, res: [] }; },
   addmarkdef() { const n = val('newmarkdef'); if (!n) return; S.markDefs.push({ id: uid(), label: n, ch: n.slice(0, 1) }); log('地図記号「' + n + '」を追加'); },
   savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), color: ui.mcol || '', by: S.me }); ui.mcol = ''; log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
   delmark(el) { S.marks = S.marks.filter((m) => m.id !== el.dataset.v); log('地図記号を消した'); ui.sheet = null; },
@@ -567,6 +574,7 @@ const act = {
     }
     fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q)).then((r) => r.json()).then((a) => done((a || []).slice(0, 8).map((f) => ({ title: f.properties.title, lat: +f.geometry.coordinates[1], lon: +f.geometry.coordinates[0] })).filter((r) => isFinite(r.lat) && isFinite(r.lon)))).catch(() => done([], '検索できませんでした。電波のよい所でもう一度試してください'));
   },
+  findpaste() { const s = ui.sheet; if (!navigator.clipboard || !navigator.clipboard.readText) return fail('この端末では自動で貼り付けられません。欄を長押しして「貼り付け」を選んでください'); navigator.clipboard.readText().then((t) => { if (ui.sheet !== s) return; t = (t || '').trim(); if (!t) { ui.keep = true; toast('コピーされたものがありません'); render(); return; } s.q = t; render(); act.findgo(); }, () => { ui.keep = true; toast('貼り付けが許可されませんでした。欄を長押しして「貼り付け」を選んでください'); render(); }); },
   findpick(el) { pickLoc(ui.sheet.res[+el.dataset.i]); },
   gpxout() {
     const x = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -613,7 +621,7 @@ const act = {
   reset2() { S = seed(); ui.tab = 'home'; ui.reset = false; },
   here() { if (ui.sheet && ui.sheet.k === 'lochelp') ui.sheet = null; if (ui.tab !== 'map' || !map) { ui.tab = 'map'; setTimeout(() => { if (map) { startHere(); render(); } }, 400); return; } startHere(); },
   openarea(el) { const a = areaOf(el.dataset.v), ps = liveTraps(a.id).map((t) => [t.lat, t.lon]); ui.sheet = null; ui.pin = null; if (ps.length > 1) map.fitBounds(L.latLngBounds(ps).pad(0.4), { maxZoom: 17 }); else map.setView(ps[0] || areaPos(a), 16); if (map.getZoom() < ZT) map.setZoom(ZT); },
-  place() { ui.place = ui.place ? null : 'trap'; ui.sheet = null; ui.trap = null; if (ui.place && map && map.getZoom() < ZT) toast('地図を拡大してから、罠の場所をタップしてください'); },
+  place() { ui.place = ui.place ? null : 'trap'; ui.sheet = null; ui.trap = null; ui.toast = ''; if (ui.place) ui.sheet = { k: 'how', pl: 'trap' }; },
   savetrap() { const s = ui.sheet, n = '', id = uid(), an = val('tareanew'); let ar = val('tarea'); if (an) { const ex = liveAreas().find((a) => norm(a.name) === norm(an)); if (ex) ar = ex.id; else { ar = uid(); S.areas.push({ id: ar, name: an, lat: s.lat, lon: s.lon }); log('罠場「' + an + '」を追加'); } } if (!ar) return fail('罠場（グループ）の名前を入れてください'); S.traps.push({ id: id, name: n, type: val('ttype'), area: ar, lat: s.lat, lon: s.lon, by: S.me, date: D(0), note: val('tnote') }); (S.checks[id] = {})[D(0)] = { o: 'set', by: S.me, with: companions(D(0)), at: Date.now(), hist: [] }; fixNames(); log('罠「' + S.traps[S.traps.length - 1].name + '」を設置'); ui.sheet = { k: 'trap', t: id }; ui.trap = id; if (map && map.getZoom() < ZT) ui.goto = { ll: [s.lat, s.lon], z: 16 }; },
   mvtrap(el) { const t = S.traps.find((x) => x.id === el.dataset.t), to = val('mvarea'); if (to === t.area) return; t.area = to; log('罠「' + t.name + '」を' + areaOf(to).name + 'へ移動'); toast(areaOf(to).name + ' へ移しました'); },
   gone(el) { const t = S.traps.find((x) => x.id === el.dataset.t); t.gone = D(0); log('罠「' + t.name + '」を地図から外した'); ui.sheet = null; ui.trap = null; toast(t.name + ' を外しました。今日からの見回りは「見回り不要」になります'); },
