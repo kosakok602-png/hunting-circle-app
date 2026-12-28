@@ -8,20 +8,7 @@ var NORM = function (s) { return String(s).normalize('NFKC').replace(/\s/g, '').
 var SHEET_ID = '';
 // true のあいだは、登録した人を許可なしでそのまま参加させます。許可制に戻すときは false にします。
 var AUTO_APPROVE = true;
-// 代表を強制的に決めるとき：下の '' の中に代表にしたい人のニックネームを書き、上の関数の一覧で setRep を選んで「実行」を押します。
-var REP_NAME = '';
-function setRep() {
-  var d = data_(), names = [], k, x, hit = null, now = Date.now();
-  for (k in d.idx) if (k.indexOf('members/') === 0) { x = get_(d, k); if (x) { names.push(x.name); if (NORM(x.name) === NORM(REP_NAME)) hit = k; } }
-  if (!hit) throw new Error('「' + REP_NAME + '」という人が見つかりません。今いる人：' + names.join('、'));
-  for (k in d.idx) if (k.indexOf('members/') === 0) {
-    x = get_(d, k); if (!x) continue;
-    if (k === hit) { x.role = '代表'; delete x.pending; put_(d, k, JSON.stringify(x), now, 'setRep'); }
-    else if (x.role === '代表') { x.role = ''; put_(d, k, JSON.stringify(x), now, 'setRep'); }
-  }
-  flush_(d);
-  Logger.log('代表を「' + get_(d, hit).name + '」にしました。アプリで「今すぐ更新」を押してください。');
-}
+
 function ss_() { return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActive(); }
 function sheet_(name, head) {
   var ss = ss_(), s = ss.getSheetByName(name);
