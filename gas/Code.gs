@@ -54,7 +54,8 @@ var API_ = {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { err: 'メールアドレスを正しく入れてください' };
     var m = members_(), row = -1, i;
     for (i = 1; i < m.v.length; i++) if (String(m.v[i][0]).toLowerCase() === email) row = i;
-    if (row > 0 && m.v[row][3]) nick = String(m.v[row][1]);   // 登録済みの人は、同じ名前で入り直す
+    // 登録済みの人は、いつも同じ名前で入り直す（1つのメールアドレスに名前は1つ）
+    if (row > 0 && m.v[row][1] && (m.v[row][3] || get_(data_(), 'members/' + String(m.v[row][1])))) nick = String(m.v[row][1]);
     else {
       if (!nick || nick.length > 8 || nick.indexOf('/') >= 0) return { err: 'ニックネームは8文字までで入れてください' };
       for (i = 1; i < m.v.length; i++) if (i !== row && NORM(m.v[i][1]) === NORM(nick)) return { err: 'その名前はほかの人が使っています。別の名前にしてください' };
