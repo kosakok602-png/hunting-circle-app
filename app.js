@@ -154,7 +154,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-60';
+const VER = '12/28-61';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -230,6 +230,14 @@ function vLists() {
 const chkRight = () => setTimeout(() => { const c = document.getElementById('chk'); if (c) c.scrollLeft = c.scrollWidth; }, 0);
 const CZ = [3, 4, 5, 7], SHORT = { 'からはじき再設置': '空再', 'からはじき撤去': '空撤', '捕獲撤去': '捕獲', '見回り不要': '不要' };
 function cellTxt(label, cw) { if (label.length * 13 <= cw - 6) return [label, '']; if (label.length * 10 <= cw - 4) return [label, ' sm']; const t = SHORT[label] || label.slice(0, 2); return [t, t.length * 13 <= cw - 6 ? '' : ' sm']; }
+// 罠を記録ごと消せる人：置いた本人、代表・副代表、役職を付けられる人
+const canDelTrap = (t) => isLead() || myRole() === '副代表' || t.by === S.me;
+function dropTraps(ids) {
+  const areas = new Set(); let n = 0;
+  ids.forEach((id) => { const t = S.traps.find((x) => x.id === id); if (!t) return; areas.add(t.area); S.traps = S.traps.filter((x) => x !== t); delete S.checks[id]; n++; log('罠「' + t.name + '」を削除'); });
+  areas.forEach((a) => { if (!S.traps.some((t) => t.area === a)) { const ar = S.areas.find((x) => x.id === a); if (ar) { S.areas = S.areas.filter((x) => x !== ar); log('罠のなくなった罠場「' + ar.name + '」を削除'); } } });
+  return n;
+}
 function vCheck() {
   const SP = [[4, '直近4日'], [7, '1週間'], [30, '1か月']], span = ui.cspan || 4, days = Array.from({ length: span }, (x, i) => D(i - span + 1)), n = Math.min(span, 7), cw = Math.floor(((document.getElementById('view').clientWidth || 390) - 32 - 78) / n) - 4;
   let h = '<div class="pad"><h1>わな見回りチェック</h1><div class="seg" role="group" aria-label="表示する期間">' + SP.map((x) => '<button class="chip' + (span === x[0] ? ' on' : '') + '" data-a="cspan" data-v="' + x[0] + '" aria-pressed="' + (span === x[0]) + '">' + x[1] + '</button>').join('') + '</div><p class="sub">下線のある名前をタップ＝詳細 ／ マスをタップ＝状態を選ぶ・入力者を見る' + (span > 7 ? ' ／ 表を横にずらすと前の日が見えます' : '') + '</p><div class="sx" id="chk" data-keep="r" style="--cw:' + cw + 'px"><table><tr><th class="c0" style="font-size:12px;color:#666">罠</th>' + days.map((d) => '<th style="font-size:' + (n > 5 ? 10 : 12) + 'px;white-space:nowrap' + (d === D(0) ? ';font-weight:700;color:#1A1A1A' : ';color:#666;font-weight:400') + '">' + md(d) + (d === D(0) && n < 7 ? ' 今日' : '') + '</th>').join('') + '</tr>';
@@ -243,7 +251,7 @@ function vCheck() {
       }).join('') + '</tr>';
     });
   });
-  return h + '</table></div><button class="btn s" style="margin-top:12px" data-a="tab" data-v="map">＋ 罠を追加（地図で設置）</button></div>';
+  return h + '</table></div><div class="row wrap" style="margin-top:12px"><button class="btn s" style="height:44px" data-a="tab" data-v="map">＋ 罠を追加（地図で設置）</button>' + delBtn('trap').replace('>削除<', '>罠を削除<') + '</div><div style="margin-top:8px">' + delPanel('trap', S.traps.map((t) => ({ id: t.id, label: t.name + (t.gone ? '（外した）' : '') })), '選んだ罠を、見回りの記録ごと消します。地図からも消えます。元に戻せません。罠が1つもなくなった罠場も一緒に消えます。消せるのは、置いた本人・代表・副代表です。') + '</div></div>';
 }
 const COLS = [['', '白'], ['#C0392B', '赤'], ['#F2C94C', '黄'], ['#2F8F5B', '緑'], ['#1F5FA8', '青'], ['#8E44AD', '紫']];
 const swatches = (cur, a, id) => '<span class="row" style="gap:6px">' + COLS.map((c) => '<button class="swc' + ((cur || '') === c[0] ? ' on' : '') + '" style="background:' + (c[0] || '#fff') + '" data-a="' + a + '" data-v="' + c[0] + '"' + (id ? ' data-id="' + id + '"' : '') + ' aria-label="' + c[1] + '"></button>').join('') + '</span>';
@@ -473,7 +481,7 @@ function vSheet() {
     const t = S.traps.find((x) => x.id === s.t), ll = [t.lat, t.lon];
     return hd(esc(t.name)) + '<div class="kv"><span>わなの種類</span><span>' + esc(typeOf(t.type).label) + '</span><span>状態</span><span>' + (t.gone ? '地図から外した' : stateWord[trapState(t)]) + '</span><span>わなの設置日</span><span>' + md(t.date) + '</span><span>わなの設置者</span><span>' + esc(t.by) + '</span><span>罠場</span><span>' + esc((areaOf(t.area) || {}).name) + '</span><span>その他</span><span>' + (esc(t.note) || 'なし') + '</span></div>' +
       '<div class="g2"><a class="btn p" href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn" data-a="' + (ui.tab === 'map' ? 'tocheck' : 'tomap') + '" data-t="' + t.id + '">' + (ui.tab === 'map' ? '見回りを入力' : '地図で場所を見る') + '</button></div>' +
-      '<div class="row"><select class="inp" id="mvarea" aria-label="罠場を移す">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (a.id === t.area ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="mvtrap" data-t="' + t.id + '">罠場を移す</button></div>' + (t.gone ? '' : '<button class="btn s" data-a="markmove" data-v="' + t.id + '">地図の場所を変える</button>') + (t.gone ? '<p class="note" style="margin:0">' + md(t.gone) + ' に地図から外しました。以降の見回りは自動で「見回り不要」になります。</p><button class="btn s" data-a="ungone" data-t="' + t.id + '">地図に戻す</button>' : (s.cg ? '<div class="row wrap"><button class="btn s warn go" data-a="gone" data-t="' + t.id + '">本当に外す</button><button class="btn s" data-a="gone0">やめる</button></div>' : '<button class="btn s warn" data-a="gone1">この罠を地図から外す（以降は見回り不要）</button>'));
+      '<div class="row"><select class="inp" id="mvarea" aria-label="罠場を移す">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (a.id === t.area ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="mvtrap" data-t="' + t.id + '">罠場を移す</button></div>' + (t.gone ? '' : '<button class="btn s" data-a="markmove" data-v="' + t.id + '">地図の場所を変える</button>') + (t.gone ? '<p class="note" style="margin:0">' + md(t.gone) + ' に地図から外しました。以降の見回りは自動で「見回り不要」になります。</p><button class="btn s" data-a="ungone" data-t="' + t.id + '">地図に戻す</button>' : (s.cg ? '<div class="row wrap"><button class="btn s warn go" data-a="gone" data-t="' + t.id + '">本当に外す</button><button class="btn s" data-a="gone0">やめる</button></div>' : '<button class="btn s warn" data-a="gone1">この罠を地図から外す（以降は見回り不要）</button>')) + (canDelTrap(t) ? (ui.delq === 'trap:' + t.id ? '<div class="row wrap"><button class="btn s warn go" data-a="trapdel" data-t="' + t.id + '">本当に削除する（記録も消える）</button><button class="btn s" data-a="delx0">やめる</button></div>' : '<button class="btn s warn" data-a="trapdel" data-t="' + t.id + '">この罠を削除（記録ごと消す）</button>') : '');
   }
   if (s.k === 'newtrap') {
     let n = 1; while (S.traps.some((t) => t.name === S.me + '罠' + n)) n++;
@@ -625,6 +633,7 @@ const act = {
     sel.forEach((v) => {
       if (k === 'markdef') { const d = S.markDefs.find((x) => x.id === v); if (!d) return; const n = S.marks.filter((m) => m.kind === v).length; if (n) return bad.push('「' + d.label + '」は地図に' + n + '個あります'); if (S.markDefs.length < 2) return bad.push('「' + d.label + '」は最後の1つなので消せません'); S.markDefs = S.markDefs.filter((x) => x !== d); done.push(d.label); log('地図記号の種類「' + d.label + '」を消した'); }
       if (k === 'type') { const d = S.types.find((x) => x.id === v); if (!d) return; const n = S.traps.filter((t) => t.type === v && !t.gone).length; if (n) return bad.push('「' + d.label + '」の罠が' + n + '基あります'); if (S.types.length < 2) return bad.push('「' + d.label + '」は最後の1つなので消せません'); S.types = S.types.filter((x) => x !== d); done.push(d.label); log('罠の種類「' + d.label + '」を消した'); }
+      if (k === 'trap') { const t = S.traps.find((x) => x.id === v); if (!t) return; if (!canDelTrap(t)) return bad.push('「' + t.name + '」は置いた人（' + t.by + '）か代表・副代表だけが消せます'); dropTraps([v]); done.push(t.name); }
       if (k === 'route') { const r = S.routes.find((x) => x.id === v); if (!r) return; S.routes = S.routes.filter((x) => x !== r); done.push('道筋'); log('歩く道筋を消した'); }
       if (k === 'list') { const l = S.lists.find((x) => x.id === v); if (!l || ['todo', 'shop', 'fb'].includes(v)) return; S.lists = S.lists.filter((x) => x !== l); if (ui.list === v) ui.list = 'todo'; done.push(l.name); log('リスト「' + l.name + '」を消した'); }
     });
@@ -817,6 +826,7 @@ const act = {
   addrole() { const n = val('newrole'), c = document.getElementById('newrolelead'); if (!n) return fail('役職の名前を入れてください'); if (S.roles.includes(n)) return fail('その役職はすでにあります'); S.roles.push(n); if (c && c.checked) S.leadRoles.push(n); log('役職「' + n + '」を追加' + (c && c.checked ? '（役職を付けられる）' : '')); },
   leadrole(el) { const r = el.dataset.v; if (S.leadRoles.includes(r)) { if (myRole() === r) return fail('自分の役職の権限は外せません'); S.leadRoles = S.leadRoles.filter((x) => x !== r); } else S.leadRoles.push(r); log('役職「' + r + '」の権限を変更'); },
   addtype() { const n = val('newtype'); if (!n) return; S.types.push({ id: uid(), label: n, ch: n.slice(0, 1), shape: 'c' }); log('罠の種類「' + n + '」を追加'); },
+  trapdel(el) { const id = el.dataset.t, t = S.traps.find((x) => x.id === id); if (!t) return; if (!canDelTrap(t)) return fail('置いた人か、代表・副代表だけが消せます'); if (ui.delq !== 'trap:' + id) { ui.delq = 'trap:' + id; return; } ui.delq = null; dropTraps([id]); ui.sheet = null; ui.trap = null; toast('罠を削除しました'); },
   wipe1() { ui.wipe = true; }, wipe0() { ui.wipe = false; },
   wipe2() { if (!['代表', '副代表'].includes(myRole())) return fail('代表と副代表だけができます'); const n = S.traps.length; S.traps.forEach((t) => { delete S.checks[t.id]; }); S.traps = []; ui.wipe = false; ui.trap = null; log('今の猟期の罠 ' + n + ' 基をすべて削除'); toast('罠 ' + n + ' 基を削除しました'); },
   reset1() { ui.reset = true; }, reset0() { ui.reset = false; },
