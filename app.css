@@ -115,6 +115,6 @@ nav{z-index:1200}.sheet{z-index:1250}.toast{z-index:1300}
 /* 次に押すボタン。入力を変えたあとや、確認の2回目に付く */
 .btn.go{background:#1A1A1A;color:#fff;box-shadow:0 0 0 2px #fff,0 0 0 4px #1A1A1A;animation:gopulse 1.2s ease-in-out 2}
 .btn.warn.go{background:#A32A1E;color:#fff;border-color:#A32A1E;box-shadow:0 0 0 2px #fff,0 0 0 4px #A32A1E}
-.btn.pick{border-width:2px;font-weight:800}
+.btn.dim{border-color:#B5B5B5;color:#707070;font-weight:500}
 @keyframes gopulse{50%{transform:scale(1.06)}}
 @media (prefers-reduced-motion:reduce){.btn.go{animation:none}}

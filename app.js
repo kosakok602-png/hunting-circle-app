@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-45';
+const VER = '12/28-46';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -218,7 +218,7 @@ const delBtn = (kind) => '<button class="btn s' + '" style="height:44px;flex:non
 function delPanel(kind, items, note) {
   if (!ui.del || ui.del.kind !== kind) return '';
   const n = ui.del.sel.length, st = 'height:36px;padding:0 10px;font-size:13px';
-  return '<div style="border:2px solid #111;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px"><b style="font-size:14px">消すものを選ぶ（いくつでも）</b>' + (items.length ? '<div class="row wrap" style="gap:6px">' + items.map((x) => { const on = ui.del.sel.includes(x.id); return '<button class="btn s' + (on ? ' p' : n ? '' : ' pick') + '" style="' + st + '" aria-pressed="' + on + '" data-a="delpick" data-v="' + esc(x.id) + '">' + (on ? '✓ ' : '') + esc(x.label) + '</button>'; }).join('') + '</div>' : '<p class="note" style="margin:0">消せるものがありません。</p>') + (note ? '<p class="note" style="margin:0">' + note + '</p>' : '') + '<div class="row wrap" style="gap:6px">' + (items.length ? '<button class="btn s warn' + (n ? ' go' : '') + '" style="' + st + '" data-a="delgo"' + (n ? '' : ' disabled') + '>' + (n ? '選んだ' + n + '件を削除する' : '削除する') + '</button>' : '') + '<button class="btn s" style="' + st + '" data-a="deltog" data-k="' + kind + '">やめる</button></div></div>';
+  return '<div style="border:2px solid #111;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px"><b style="font-size:14px">消すものを選ぶ（いくつでも）</b>' + (items.length ? '<div class="row wrap" style="gap:6px">' + items.map((x) => { const on = ui.del.sel.includes(x.id); return '<button class="btn s' + (on ? ' p' : ' dim') + '" style="' + st + '" aria-pressed="' + on + '" data-a="delpick" data-v="' + esc(x.id) + '">' + (on ? '✓ ' : '') + esc(x.label) + '</button>'; }).join('') + '</div>' : '<p class="note" style="margin:0">消せるものがありません。</p>') + (note ? '<p class="note" style="margin:0">' + note + '</p>' : '') + '<div class="row wrap" style="gap:6px">' + (items.length ? '<button class="btn s warn' + (n ? ' go' : '') + '" style="' + st + '" data-a="delgo"' + (n ? '' : ' disabled') + '>' + (n ? '選んだ' + n + '件を削除する' : '削除する') + '</button>' : '') + '<button class="btn s" style="' + st + '" data-a="deltog" data-k="' + kind + '">やめる</button></div></div>';
 }
 function vLists() {
   const L = S.lists.find((l) => l.id === ui.list) || S.lists[0];
