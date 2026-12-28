@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-27';
+const VER = '12/28-28';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -303,7 +303,7 @@ function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
   const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? '道筋：タップで点を足す（' + ui.rpts.length + '点）' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
   return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">1点戻す</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
-    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">記号・<br>ほか</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
+    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">駐車場<br>など</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
 const ZT = 14; // これより引くと罠場の印、寄ると罠1基ずつ
@@ -412,8 +412,9 @@ function vSheet() {
     return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && !leadRole(m.role) ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '') + (isLead() && m.name !== S.me && m.role !== '代表' ? (s.cd ? '<div class="row wrap"><button class="btn s warn" data-a="delmember" data-n="' + esc(m.name) + '">本当に外す</button><button class="btn s" data-a="delmember0">やめる</button></div>' : '<button class="btn s warn" data-a="delmember1">このメンバーを外す（重複した名前の整理など）</button>') : '');
   }
   if (s.k === 'menu') {
-    return hd('記号・そのほか') + '<b style="font-size:14px">地図に記号を置く</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div>' +
-      '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>';
+    return hd('駐車場・目印などを置く') + '<b style="font-size:14px">置くものを選ぶ（罠以外）</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div>' +
+      '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>' +
+      '<b style="font-size:14px">ジオグラフィカと連携（GPXファイル）</b><div class="row wrap"><button class="btn s" data-a="gpxout">罠・記号を書き出す</button><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">ファイルを読み込む<input type="file" id="gpxin" accept=".gpx,.kml,.xml,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml,application/xml,application/octet-stream" style="display:none"></label></div><p class="note" style="margin:0">書き出したファイルをジオグラフィカで開くと、罠や駐車場がマーカーとして入ります。読み込むと、ジオグラフィカのマーカーが「分岐・目印」として、トラックが道筋として入ります。</p>';
   }
   if (s.k === 'newmark') {
     return hd(esc(markDef(s.kind).label) + 'を置く') + '<div class="row"><input class="inp" id="mnote" maxlength="20" placeholder="ひとこと（例：分岐を左、2台まで）" aria-label="ひとこと"></div><div class="row" style="justify-content:space-between"><span style="font-size:14px">色</span>' + swatches(ui.mcol, 'mcol') + '</div><p class="note"><b style="color:#B3261E">⚠ 実名は書かない</b></p><button class="btn p" data-a="savemark">この場所に置く</button>';
@@ -544,6 +545,16 @@ const act = {
   fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + (i.at ? ' ' + md(i.at) : '') + ((i.votes || []).length ? ' ・ 私も' + i.votes.length + '人' : '') + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
   fbopen() { S.fbOpen = Date.now() + 3600 * 1000; log('要望を開発担当に1時間見せる'); toast('1時間だけ開きました'); },
   fbclose() { S.fbOpen = 0; toast('閉じました'); },
+  gpxout() {
+    const x = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const w = (lat, lon, name, desc) => '<wpt lat="' + lat + '" lon="' + lon + '"><name>' + x(name) + '</name>' + (desc ? '<desc>' + x(desc) + '</desc>' : '') + '</wpt>';
+    const g = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="hunting-circle-app" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+      S.traps.filter((t) => !t.gone && t.lat).map((t) => w(t.lat, t.lon, t.name, '罠')).concat(S.marks.map((m) => { const d = S.markDefs.find((k) => k.id === m.kind) || { label: '記号' }; return w(m.lat, m.lon, m.note || d.label, d.label); })).join('\n') + '\n' +
+      S.routes.map((r) => '<trk><name>' + x(r.name || '道筋') + '</name><trkseg>' + r.pts.map((p) => '<trkpt lat="' + p[0] + '" lon="' + p[1] + '"/>').join('') + '</trkseg></trk>').join('\n') + '\n</gpx>\n';
+    const name = 'wana-' + D(0) + '.gpx', dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([g], { type: 'application/gpx+xml' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('ファイルを保存しました。ジオグラフィカで開いてください'); render(); };
+    try { const f = new File([g], name, { type: 'application/gpx+xml' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { navigator.share({ files: [f], title: name }).catch(() => {}); return; } } catch (e) { /* 共有できない端末は保存する */ }
+    dl();
+  },
   refresh() { toast('更新しています…'); Promise.resolve(syncNow()).then(() => { ui.toast = (typeof syErr !== 'undefined' && syErr) ? '更新できませんでした。電波のよい所でもう一度押してください' : '更新しました'; render(); setTimeout(() => { ui.toast = ''; ui.keep = true; render(); }, 2500); checkVer(); }); },
   update() { toast('最新版を取りに行きます…'); doUpdate(Date.now()); },
   lochelp() { ui.sheet = { k: 'lochelp' }; },
@@ -597,10 +608,39 @@ document.addEventListener('click', (e) => {
   const f = act[el.dataset.a]; if (!f) return;
   f(el, e); save(); render();
 });
+// ジオグラフィカなどのファイル（GPX・KML）から、マーカーと道筋を取り込む
+function gpxParse(txt) {
+  const doc = new DOMParser().parseFromString(txt, 'text/xml'), marks = [], routes = [], q = (el, n) => Array.from(el.getElementsByTagName(n)), tx = (el, n) => { const c = q(el, n)[0]; return c ? c.textContent.trim() : ''; };
+  const ok = (la, lo) => isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo);
+  q(doc, 'wpt').forEach((w) => { const la = +w.getAttribute('lat'), lo = +w.getAttribute('lon'); if (ok(la, lo)) marks.push({ lat: la, lon: lo, note: tx(w, 'name') }); });
+  q(doc, 'trk').concat(q(doc, 'rte')).forEach((t) => { const pts = q(t, 'trkpt').concat(q(t, 'rtept')).map((p) => [+p.getAttribute('lat'), +p.getAttribute('lon')]).filter((p) => ok(p[0], p[1])); if (pts.length > 1) routes.push({ name: tx(t, 'name'), pts: pts }); });
+  q(doc, 'Placemark').forEach((p) => {
+    const co = (el) => tx(el, 'coordinates').split(/\s+/).map((c) => c.split(',').map(Number)).filter((c) => c.length >= 2 && ok(c[1], c[0])).map((c) => [c[1], c[0]]);
+    const pt = q(p, 'Point')[0], ln = q(p, 'LineString')[0];
+    if (pt) { const c = co(pt)[0]; if (c) marks.push({ lat: c[0], lon: c[1], note: tx(p, 'name') }); }
+    if (ln) { const pts = co(ln); if (pts.length > 1) routes.push({ name: tx(p, 'name'), pts: pts }); }
+  });
+  return { marks: marks, routes: routes };
+}
+function gpxIn(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    let g; try { g = gpxParse(String(r.result)); } catch (e) { g = { marks: [], routes: [] }; }
+    const near = (a, b) => Math.abs(a.lat - b.lat) < 0.00005 && Math.abs(a.lon - b.lon) < 0.00005, thin = (pts) => { const st = Math.ceil(pts.length / 200); return pts.filter((p, i) => i % st === 0 || i === pts.length - 1).map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]); };
+    let nm = 0, nr = 0, skip = 0;
+    g.marks.forEach((m) => { if (S.marks.concat(S.traps.filter((t) => !t.gone && t.lat)).some((x) => near(x, m))) { skip++; return; } S.marks.push({ id: uid(), kind: 'fork', lat: +m.lat.toFixed(6), lon: +m.lon.toFixed(6), note: m.note.slice(0, 20), color: '', by: S.me }); nm++; });
+    g.routes.forEach((t) => { const pp = thin(t.pts); if (S.routes.some((r) => r.pts.length === pp.length && near({ lat: r.pts[0][0], lon: r.pts[0][1] }, { lat: pp[0][0], lon: pp[0][1] }))) { skip++; return; } S.routes.push({ id: uid(), name: t.name.slice(0, 20), by: S.me, pts: thin(t.pts) }); nr++; });
+    ui.sheet = null;
+    if (nm || nr) { log('ファイルから記号' + nm + '件・道筋' + nr + '件を取り込み'); toast('取り込みました：記号 ' + nm + '件、道筋 ' + nr + '件' + (skip ? '（同じ場所の ' + skip + '件は飛ばしました）' : '')); } else toast(skip ? 'すべて取り込み済みでした' : '取り込めるマーカーや道筋が見つかりませんでした');
+    save(); render(); if (nm || nr) setTimeout(() => { if (map) fitAll(); }, 300);
+  };
+  r.readAsText(file);
+}
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset.c === 'role') { const m = member(t.dataset.n); m.role = t.value; log(m.name + ' の役職を「' + (t.value || 'なし') + '」に変更'); save(); render(); }
   if (t.id === 'adate' && t.value) { ui.adate = t.value; ui.sel = null; render(); }
+  if (t.id === 'gpxin' && t.files && t.files[0]) gpxIn(t.files[0]);
 });
 document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; const b = e.target.parentElement.querySelector('button[data-a]'); if (b) b.click(); });
 // マスの長押しで入力者を見る
