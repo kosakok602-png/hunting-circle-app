@@ -152,7 +152,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-21';
+const VER = '12/28-22';
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function browserNote() {
@@ -259,7 +259,7 @@ function vAssign() {
 }
 function vSet() {
   const rep = isRep(), lead = isLead(), others = actives().filter((m) => m.name !== S.me), waiting = S.members.filter((m) => m.pending);
-  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>設定</h1><button class="btn s" data-a="tab" data-v="home">‹ ホーム</button></div><h2>ニックネーム</h2><p class="sub" style="color:#B3261E;font-weight:800;font-size:15px">⚠ 実名は書かない</p><div class="row"><input class="inp" id="rename" maxlength="8" value="' + esc(S.me) + '" aria-label="ニックネーム"><button class="btn s" style="height:44px" data-a="rename">変更</button></div>';
+  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>設定</h1><button class="btn s" data-a="tab" data-v="home">‹ ホーム</button></div><h2>ニックネーム</h2>' + (API ? '<p class="sub">' + esc(S.me) + '（登録後の変更は、今はできません。変えたいときは代表に伝えてください）</p>' : '<p class="sub" style="color:#B3261E;font-weight:800;font-size:15px">⚠ 実名は書かない</p><div class="row"><input class="inp" id="rename" maxlength="8" value="' + esc(S.me) + '" aria-label="ニックネーム"><button class="btn s" style="height:44px" data-a="rename">変更</button></div>');
   if (canApprove()) h += '<h2>参加の申請</h2>' + (waiting.length ? waiting.map((m) => '<div class="row" style="min-height:52px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span><button class="btn p s" data-a="approve" data-n="' + esc(m.name) + '">許可</button><button class="btn s" data-a="reject" data-n="' + esc(m.name) + '">断る</button></div>').join('') : '<p class="sub">申請はありません</p>');
   else if (waiting.length) h += '<h2>参加の申請</h2><p class="sub">' + waiting.length + '人が許可を待っています。</p>';
   h += '<p class="sub">許可できる人：' + esc(actives().filter((m) => canApprove(m)).map((m) => m.name).join('、')) + '<br>代表は、参加表で名前をタップして、許可できる人を増やせます。</p>';
@@ -392,7 +392,7 @@ function vSheet() {
   }
   if (s.k === 'member') {
     const m = member(s.n), at = S.attrDefs.filter((a) => m.attrs[a.id]).map((a) => a.label);
-    return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && !leadRole(m.role) ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '');
+    return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && !leadRole(m.role) ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '') + (isLead() && m.name !== S.me && m.role !== '代表' ? (s.cd ? '<div class="row wrap"><button class="btn s warn" data-a="delmember" data-n="' + esc(m.name) + '">本当に外す</button><button class="btn s" data-a="delmember0">やめる</button></div>' : '<button class="btn s warn" data-a="delmember1">このメンバーを外す（重複した名前の整理など）</button>') : '');
   }
   if (s.k === 'menu') {
     return hd('記号・そのほか') + '<b style="font-size:14px">地図に記号を置く</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button></div>' +
@@ -437,7 +437,7 @@ function render() {
   const keep = {}; view.querySelectorAll('[data-keep]').forEach((e) => { keep[e.id] = [e.scrollLeft, e.scrollTop]; });
   const vTop = view.scrollTop, vTab = view.dataset.tab;
   $('toastbox').innerHTML = ui.toast ? '<div class="toast" role="status">' + esc(ui.toast) + '</div>' : '';
-  const meM = S.me && member(S.me); if (!S.me || !meM || meM.pending) { view.innerHTML = API && SY.step === 'code' && !SY.token ? vCode() : !S.me ? vOnboard() : SY.status !== 'out' && (SY.status === 'pending' || (meM && meM.pending)) ? vPending() : vWait(); view.style.display = ''; $('mapbox').style.visibility = 'hidden'; $('mapui').innerHTML = ''; $('nav').style.display = 'none'; back(); return; }
+  const meM = S.me && member(S.me); if (!S.me || !meM || meM.pending || (API && SY.status === 'out')) { view.innerHTML = API && SY.step === 'code' && !SY.token ? vCode() : !S.me ? vOnboard() : SY.status !== 'out' && (SY.status === 'pending' || (meM && meM.pending)) ? vPending() : vWait(); view.style.display = ''; $('mapbox').style.visibility = 'hidden'; $('mapui').innerHTML = ''; $('nav').style.display = 'none'; back(); return; }
   const V = { home: vHome, check: vCheck, join: vJoin, assign: vAssign, list: vLists, set: vSet };
   const tabs = [['home', 'ホーム'], ['map', '地図'], ['check', '見回り'], ['join', '参加'], ['list', 'リスト']];
   const cur = ui.tab === 'assign' ? 'join' : ui.tab === 'set' ? 'home' : ui.tab, isMap = ui.tab === 'map';
@@ -530,6 +530,8 @@ const act = {
   mcol(el) { ui.mcol = el.dataset.v; ui.keep = true; },
   markcol(el) { const m = S.marks.find((x) => x.id === el.dataset.id); m.color = el.dataset.v; },
   giverole() { const m = member(val('rolewho')), r = val('rolewhat'); if (!m || !r) return; m.role = r; log(m.name + ' の役職を「' + r + '」に変更'); toast(m.name + ' を「' + r + '」にしました'); },
+  delmember1() { ui.sheet.cd = true; }, delmember0() { ui.sheet.cd = false; },
+  delmember(el) { const n = el.dataset.n; S.members = S.members.filter((m) => m.name !== n); Object.values(S.join).forEach((j) => { delete j[n]; }); Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { g.members = g.members.filter((x) => x !== n); })); log(n + ' をメンバーから外した'); toast(n + ' を外しました'); ui.sheet = null; },
   jall() { ui.jall = !ui.jall; },
   logmode(el) { ui.login = !!el.dataset.v; ui.keep = true; },
   attredit() { ui.attrEdit = !ui.attrEdit; ui.attrDel = null; },
