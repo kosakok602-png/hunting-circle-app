@@ -1,5 +1,5 @@
 // 狩猟サークルアプリ 試作版。入力はこの端末のブラウザ（localStorage）にだけ保存する。
-const KEY = API ? 'hunting-circle-live-v1' : 'hunting-circle-trial-v4';
+const KEY = API ? 'hunting-circle-live-v2' : 'hunting-circle-trial-v4';
 const D = (o = 0) => { const d = new Date(); d.setDate(d.getDate() + o); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const md = (k) => { const p = k.split('-'); return +p[1] + '/' + +p[2]; };
 const wd = (k) => '日月火水木金土'[new Date(k + 'T00:00:00').getDay()];
