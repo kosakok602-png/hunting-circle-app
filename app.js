@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-48';
+const VER = '12/28-49';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -316,7 +316,7 @@ function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
   const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? (ui.free ? '道筋：指でなぞって描く' : '道筋：タップで点を足す（' + ui.rpts.length + '点）') : pl && pl.move ? 'タップで新しい場所を決める' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
   return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl && pl.move && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="movehere">現在地にする</button>' : '') + (pl === 'trap' || (pl && (pl.mark || pl.move)) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
-    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
+    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><a class="rb" href="' + HUNT_MAP + '" target="_blank" rel="noopener" aria-label="千葉県の狩猟マップを開く">狩猟<br>マップ</a><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
 const ZT = 14; // これより引くと罠場の印、寄ると罠1基ずつ
