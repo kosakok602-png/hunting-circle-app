@@ -106,6 +106,7 @@ if (!S.markDefs.some((d) => d.id === 'base')) S.markDefs.unshift({ id: 'base', l
 if (!S.leadRoles) S.leadRoles = ['代表', '副代表'];
 if (!S.fbOpen) S.fbOpen = 0;
 if (!S.links) S.links = { sheet: '', doc: '' };
+if (!S.photos) S.photos = [];
 if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
 S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
 function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
@@ -154,7 +155,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-66';
+const VER = '12/28-67';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -245,11 +246,48 @@ function vLists() {
 const chkRight = () => setTimeout(() => { const c = document.getElementById('chk'); if (c) c.scrollLeft = c.scrollWidth; }, 0);
 const CZ = [3, 4, 5, 7], SHORT = { 'からはじき再設置': '空再', 'からはじき撤去': '空撤', '捕獲撤去': '捕獲', '見回り不要': '不要' };
 function cellTxt(label, cw) { if (label.length * 13 <= cw - 6) return [label, '']; if (label.length * 10 <= cw - 4) return [label, ' sm']; const t = SHORT[label] || label.slice(0, 2); return [t, t.length * 13 <= cw - 6 ? '' : ' sm']; }
+// ---------- 写真（罠ごと） ----------
+// 写真そのものは大きいので、スマホの別の置き場（IndexedDB）に入れ、小分けにして送る
+const PH = { d: {}, out: [], db: null };
+const photosOf = (id) => (S.photos || []).filter((p) => p.trap === id);
+function phOpen() {
+  try {
+    const r = indexedDB.open('hc-photos', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('d'); r.result.createObjectStore('out', { keyPath: 'k' }); };
+    r.onsuccess = () => {
+      PH.db = r.result; const tx = PH.db.transaction(['d', 'out']), cur = tx.objectStore('d').openCursor();
+      cur.onsuccess = () => { const c = cur.result; if (c) { if (!(c.key in PH.d)) PH.d[c.key] = c.value; c.continue(); } };
+      tx.objectStore('out').getAll().onsuccess = (e) => { e.target.result.forEach((o) => { if (!PH.out.some((x) => x.k === o.k)) PH.out.push(o); }); };
+      tx.oncomplete = () => { ui.keep = true; render(); if (PH.out.length && typeof syncSoon === 'function') syncSoon(0); };
+    };
+  } catch (e) { /* 使えない環境では、開いているあいだだけ持つ */ }
+}
+function phPut(k, v) { if (v == null) delete PH.d[k]; else PH.d[k] = v; try { if (PH.db) { const st = PH.db.transaction('d', 'readwrite').objectStore('d'); if (v == null) st.delete(k); else st.put(v, k); } } catch (e) { /* 保存できない環境 */ } }
+function phQueue(k, v) { if (!API || !SY.token) return; const o = { k: k, v: v, t: Date.now() }; PH.out = PH.out.filter((x) => x.k !== k); PH.out.push(o); try { if (PH.db) PH.db.transaction('out', 'readwrite').objectStore('out').put(o); } catch (e) { /* 保存できない環境 */ } }
+function phSent(list) { list.forEach((o) => { const c = PH.out.find((x) => x.k === o.k); if (c && c.t === o.t) { PH.out = PH.out.filter((x) => x !== c); try { if (PH.db) PH.db.transaction('out', 'readwrite').objectStore('out').delete(o.k); } catch (e) { /* 保存できない環境 */ } } }); }
+function phUrl(p) { let u = ''; for (let i = 0; i < p.n; i++) { const c = PH.d['pd/' + p.id + '/' + i]; if (c == null) return ''; u += c; } return u; }
+function phDrop(list) { list.forEach((p) => { for (let i = 0; i < p.n; i++) { phPut('pd/' + p.id + '/' + i, null); phQueue('pd/' + p.id + '/' + i, null); } }); S.photos = (S.photos || []).filter((p) => !list.includes(p)); }
+function phIn(file, trapId) {
+  const t = S.traps.find((x) => x.id === trapId); if (!t) return;
+  if (photosOf(trapId).length >= 6) { toast('写真は罠1基につき6枚までです。どれかを消してから足してください'); render(); return; }
+  const url = URL.createObjectURL(file), im = new Image();
+  im.onload = () => {
+    let max = 960, q = 0.62, out = '';
+    for (let i = 0; i < 6; i++) { const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); out = cv.toDataURL('image/jpeg', q); if (out.length <= 150000) break; max *= 0.8; q -= 0.05; }
+    URL.revokeObjectURL(url);
+    const id = uid(), n = Math.ceil(out.length / 40000);
+    for (let i = 0; i < n; i++) { const c = out.slice(i * 40000, (i + 1) * 40000); phPut('pd/' + id + '/' + i, c); phQueue('pd/' + id + '/' + i, c); }
+    (S.photos = S.photos || []).push({ id: id, trap: trapId, by: S.me, date: D(0), note: '', n: n });
+    log('罠「' + t.name + '」に写真を追加'); ui.sheet = { k: 'photo', p: id, fresh: true }; save(); render();
+  };
+  im.onerror = () => { URL.revokeObjectURL(url); toast('この写真は読めませんでした。スクリーンショットにしてから選ぶと読めることがあります'); render(); };
+  im.src = url;
+}
 // 罠を記録ごと消せる人：置いた本人、代表・副代表、役職を付けられる人
 const canDelTrap = (t) => isLead() || myRole() === '副代表' || t.by === S.me;
 function dropTraps(ids) {
   const areas = new Set(); let n = 0;
-  ids.forEach((id) => { const t = S.traps.find((x) => x.id === id); if (!t) return; areas.add(t.area); S.traps = S.traps.filter((x) => x !== t); delete S.checks[id]; n++; log('罠「' + t.name + '」を削除'); });
+  ids.forEach((id) => { const t = S.traps.find((x) => x.id === id); if (!t) return; phDrop(photosOf(id)); areas.add(t.area); S.traps = S.traps.filter((x) => x !== t); delete S.checks[id]; n++; log('罠「' + t.name + '」を削除'); });
   areas.forEach((a) => { if (!S.traps.some((t) => t.area === a)) { const ar = S.areas.find((x) => x.id === a); if (ar) { S.areas = S.areas.filter((x) => x !== ar); log('罠のなくなった罠場「' + ar.name + '」を削除'); } } });
   return n;
 }
@@ -311,7 +349,7 @@ function vAssign() {
   return h;
 }
 // 設定は、内容ごとにまとめて表示する。見出しを押すと、その中身が開く
-const SET_G = [['acct', 'アカウント', '名前・メールアドレス・ログイン', ['ニックネーム', 'メールアドレス', '共有']], ['mem', 'メンバー・役職', '参加の申請・役職・代表の引き継ぎ', ['参加の申請', '役職', '代表を引き継ぐ', '試用のための切り替え']], ['season', '猟期', '期間・過去の記録', ['猟期', '過去の猟期の記録']], ['trap', '罠・地図', '罠の種類・位置情報', ['罠の種類', '位置情報', '罠を']], ['link', 'スプレッドシート・ドキュメント', 'サークルのファイルを開く', ['\u0000']], ['app', 'アプリ', '要望の受け渡し・変更の履歴・版', []]];
+const SET_G = [['acct', 'アカウント', '名前・メールアドレス・ログイン', ['ニックネーム', 'メールアドレス', '共有']], ['mem', 'メンバー・役職', '参加の申請・役職・代表の引き継ぎ', ['参加の申請', '役職', '代表を引き継ぐ', '試用のための切り替え']], ['season', '猟期', '期間・過去の記録', ['猟期', '過去の猟期の記録']], ['trap', '罠・地図', '罠の種類・位置情報', ['罠の種類', '位置情報', '罠を', '圏外用']], ['link', 'スプレッドシート・ドキュメント', 'サークルのファイルを開く', ['\u0000']], ['app', 'アプリ', '要望の受け渡し・変更の履歴・版', []]];
 function vSet() {
   let raw = vSet0(); raw = raw.slice(0, raw.lastIndexOf('</div>'));
   const parts = raw.split(/(?=<h2[ >])/).slice(1), by = {}; SET_G.forEach((g) => { by[g[0]] = ''; });
@@ -346,6 +384,7 @@ function vSet0() {
   h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button>' + delBtn('type') + '</div><div style="margin-top:8px">' + delPanel('type', S.types.map((t) => ({ id: t.id, label: t.label })), '使っている罠がある種類は消せません。') + '</div>' +
     '<h2>罠をまとめて読み込む（CSV）</h2><p class="sub">表のファイル（CSV）から、罠を一度に入れます。1行が罠1基です。見出しは <b>罠場, 種類, 緯度, 経度, メモ</b>（緯度と経度は必須）。このアプリで書き出したCSVも、そのまま読めます。</p><div class="row wrap"><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">CSVファイルを選ぶ<input type="file" id="gpxin" accept=".csv,.txt,.tsv,text/csv,text/plain,.gpx,.kml" style="display:none"></label><button class="btn s" data-a="gpxout" data-v="csv">今の罠をCSVで書き出す</button></div><p class="note">読み込んだあと、入れる罠場と種類を確かめる画面が出ます。すでに同じ場所にある罠は飛ばします。</p>' +
     (['代表', '副代表'].includes(myRole()) ? '<h2>罠をすべて削除</h2><p class="sub">今の猟期の罠（' + S.traps.length + '基）と、その見回りの記録を、全員の画面から消します。罠場の名前、目印、道筋は残ります。代表と副代表だけができます。</p>' + (ui.wipe ? '<p class="warnbox" style="border:2px solid #A32A1E;border-radius:12px;padding:10px;color:#A32A1E;font-weight:700;font-size:14px;margin:0 0 8px">元に戻せません。先に「今の罠をCSVで書き出す」で控えを取っておくと、あとで読み込み直せます（見回りの記録は戻りません）。</p><div class="row wrap"><button class="btn warn go" data-a="wipe2">本当に ' + S.traps.length + ' 基をすべて削除する</button><button class="btn" data-a="wipe0">やめる</button></div>' : '<button class="btn s warn" data-a="wipe1"' + (S.traps.length ? '' : ' disabled') + '>今の猟期の罠をすべて削除…</button>') : '') +
+    '<h2>圏外用に地図を保存</h2><p class="sub">千葉県全体の地図を、このスマホに保存します。保存しておくと、電波のない山の中でも地図が出ます。<br>・千葉県全体：広い縮尺（市町村〜集落が分かるくらい）まで<br>・罠場と目印のまわり：いちばん細かい縮尺まで<br>・ハンターマップ（南部）</p>' + (mapSaving ? '<p id="mapprog" style="font-weight:700;margin:0 0 8px">保存中…</p><button class="btn s" data-a="savestop">保存を止める</button>' : '<button class="btn' + (mapSaved() ? ' s' : '') + '" data-a="savemap">' + (mapSaved() ? '地図を保存し直す（' + md(mapSaved()) + ' 保存済み）' : '千葉県全体の地図を保存する') + '</button>') + '<p class="note">約5,000枚・100MBほどを読み込みます。<b>Wi-Fi のある場所で</b>行ってください。数分かかります。罠場を増やしたあとは、もう一度押すと足りない分だけ保存します。</p>' +
     '<h2>位置情報</h2><p class="sub">現在地が出ないときは、ここから設定の手順を開けます。</p><button class="btn s" data-a="lochelp">位置情報の設定を開く</button>' +
     verLine() +
     '<h2>変更の履歴</h2>' + (S.log.length ? S.log.slice(0, 20).map((l) => '<div class="log">' + new Date(l.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + esc(l.by) + '：' + esc(l.what) + '</div>').join('') : '<p class="sub">まだありません</p>') +
@@ -461,15 +500,31 @@ function startHere(low) {
     }, { enableHighAccuracy: !low, maximumAge: low ? 60000 : 5000, timeout: low ? 15000 : 20000 });
 }
 const tileXY = (lat, lon, z) => [Math.floor((lon + 180) / 360 * Math.pow(2, z)), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, z))];
-async function saveTiles(a) {
-  const ts = liveTraps(a.id), ps = ts.length ? ts.map((t) => [t.lat, t.lon]) : [areaPos(a)], m = 0.006;
-  const n = Math.max.apply(null, ps.map((p) => p[0])) + m, so = Math.min.apply(null, ps.map((p) => p[0])) - m, w = Math.min.apply(null, ps.map((p) => p[1])) - m, e = Math.max.apply(null, ps.map((p) => p[1])) + m, urls = [];
-  for (let z = 12; z <= 17; z++) { const a1 = tileXY(n, w, z), a2 = tileXY(so, e, z); for (let x = a1[0]; x <= a2[0]; x++) for (let y = a1[1]; y <= a2[1]; y++) urls.push('https://cyberjapandata.gsi.go.jp/xyz/std/' + z + '/' + x + '/' + y + '.png'); }
+// 圏外用の地図：千葉県全体（広い縮尺）＋罠場のまわり（細かい縮尺）＋ハンターマップ
+const CHIBA = [36.11, 34.89, 139.74, 140.88];   // 北・南・西・東
+let mapSaving = false;
+const mapSaved = () => { try { return localStorage.getItem('hc-mapsaved') || ''; } catch (e) { return ''; } };
+async function saveChiba() {
+  if (mapSaving) return;
   if (!('caches' in window) || !navigator.serviceWorker || !navigator.serviceWorker.controller) { toast('この開き方では地図を保存できません。ページを一度読み込み直してから試してください'); render(); return; }
-  if (urls.length > 600) { toast('範囲が広すぎます。罠場を分けてから保存してください'); render(); return; }
-  let ok = 0; toast(a.name + ' の地図を保存しています…（' + urls.length + '枚）'); render();
-  for (let i = 0; i < urls.length; i += 6) await Promise.all(urls.slice(i, i + 6).map((u) => fetch(u, { mode: 'no-cors' }).then(() => { ok++; }).catch(() => {})));
-  if (ok === urls.length) { a.saved = D(0); save(); toast(a.name + ' の地図を保存しました。圏外でも表示できます'); } else toast('保存できたのは ' + ok + '/' + urls.length + ' 枚です。電波のある場所でもう一度試してください');
+  if (navigator.onLine === false) { toast('圏外では保存できません。電波のある場所で押してください'); render(); return; }
+  const set = new Set(), G = 'https://cyberjapandata.gsi.go.jp/xyz/std/';
+  const box = (n, so, w, e, z0, z1) => { for (let z = z0; z <= z1; z++) { const a1 = tileXY(n, w, z), a2 = tileXY(so, e, z); for (let x = a1[0]; x <= a2[0]; x++) for (let y = a1[1]; y <= a2[1]; y++) set.add(G + z + '/' + x + '/' + y + '.png'); } };
+  box(CHIBA[0], CHIBA[1], CHIBA[2], CHIBA[3], 9, 14);
+  liveAreas().forEach((a) => { const ts = liveTraps(a.id), ps = ts.length ? ts.map((t) => [t.lat, t.lon]) : [areaPos(a)], m = 0.006; box(Math.max.apply(null, ps.map((p) => p[0])) + m, Math.min.apply(null, ps.map((p) => p[0])) - m, Math.min.apply(null, ps.map((p) => p[1])) - m, Math.max.apply(null, ps.map((p) => p[1])) + m, 15, 17); });
+  S.marks.forEach((k) => box(k.lat + 0.003, k.lat - 0.003, k.lon - 0.003, k.lon + 0.003, 15, 17));
+  try { (await (await fetch('hunt/list.txt')).text()).split('\n').forEach((l) => { if (l.trim()) set.add(new URL('hunt/' + l.trim() + '.webp?2', location.href).href); }); } catch (e) { /* ハンターマップの一覧が取れなくても、地図は保存する */ }
+  const urls = Array.from(set), c = await caches.open('tiles-v1'); let ok = 0, ng = 0;
+  mapSaving = true; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  const show = () => { const el = document.getElementById('mapprog'); if (el) el.textContent = '保存中… ' + (ok + ng) + ' / ' + urls.length + ' 枚（画面を閉じずにお待ちください）'; };
+  ui.toast = ''; render(); show();
+  for (let i = 0; i < urls.length && mapSaving; i += 8) {
+    await Promise.all(urls.slice(i, i + 8).map((u) => c.match(u).then((hit) => hit ? ok++ : fetch(u).then((r) => { r.ok ? ok++ : ng++; }, () => { ng++; }))));
+    show(); if (ng > 40 && ng > ok) break;   // つながらなくなったら、途中でやめる
+  }
+  const stopped = !mapSaving; mapSaving = false;
+  if (!stopped && ng === 0) { try { localStorage.setItem('hc-mapsaved', D(0)); } catch (e) { /* 保存できない環境 */ } toast('千葉県全体の地図を保存しました（' + ok + '枚）。圏外でも表示できます'); }
+  else toast((stopped ? '保存を止めました。' : '') + '保存できたのは ' + ok + ' / ' + urls.length + ' 枚です。もう一度押すと、続きから保存します');
   render();
 }
 // ---------- 下から出る枠 ----------
@@ -492,9 +547,18 @@ function vSheet() {
     const line = (x) => esc((optOf(x.o) || {}).label || '') + ' ／ 入力：' + esc(x.by) + '（' + new Date(x.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + '）' + (x.with && x.with.length ? ' ／ 同行：' + esc(x.with.join('、')) : '');
     return hd(esc(t.name) + ' ・ ' + md(s.d)) + (r ? '<div style="font-size:14px;line-height:1.7">' + line(r) + (r.hist || []).map((x) => '<br><span style="color:#666">前の入力：' + line(x) + '</span>').join('') + '</div>' : '<p class="sub">まだ入力がありません</p>');
   }
+  if (s.k === 'photo') {
+    const p = (S.photos || []).find((x) => x.id === s.p); if (!p) return hd('写真') + '<p class="sub">この写真は消されました。</p>';
+    const t = S.traps.find((x) => x.id === p.trap), u = phUrl(p), can = isLead() || myRole() === '副代表' || p.by === S.me;
+    return hd('写真 ・ ' + esc(t ? t.name : '')) + (u ? '<img src="' + u + '" alt="" style="width:100%;max-height:46vh;object-fit:contain;border-radius:10px;background:#F2F2F2;flex:none">' : '<p class="sub">写真を読み込み中です（ほかの人のスマホから届くまで、少しかかります）。</p>') +
+      '<p class="note" style="margin:0">' + esc(p.by) + ' ・ ' + md(p.date) + '</p>' +
+      (can ? '<div class="row"><input class="inp" id="phnote" maxlength="60" value="' + esc(p.note) + '" placeholder="説明　例：この木の右を降りる" aria-label="写真の説明"><button class="btn' + (s.fresh ? ' p' : ' s') + '" style="height:44px" data-a="phsave" data-v="' + p.id + '">保存</button></div><p class="note" style="margin:0"><b style="color:#B3261E">⚠ 人の顔・車のナンバー・実名が写った写真は載せない</b>（説明にも実名は書かない）</p>' : (p.note ? '<p style="margin:0;font-size:16px">' + esc(p.note) + '</p>' : '')) +
+      '<div class="row wrap"><button class="btn s" data-a="phback" data-v="' + p.trap + '">‹ 罠の画面へ</button>' + (can ? (ui.delq === 'ph:' + p.id ? '<button class="btn s warn go" data-a="phdel" data-v="' + p.id + '">本当に消す</button><button class="btn s" data-a="delx0">やめる</button>' : '<button class="btn s warn" data-a="phdel" data-v="' + p.id + '">この写真を消す</button>') : '') + '</div>';
+  }
   if (s.k === 'trap') {
     const t = S.traps.find((x) => x.id === s.t), ll = [t.lat, t.lon];
     return hd(esc(t.name)) + '<div class="kv"><span>わなの種類</span><span>' + esc(typeOf(t.type).label) + '</span><span>状態</span><span>' + (t.gone ? '地図から外した' : stateWord[trapState(t)]) + '</span><span>わなの設置日</span><span>' + md(t.date) + '</span><span>わなの設置者</span><span>' + esc(t.by) + '</span><span>罠場</span><span>' + esc((areaOf(t.area) || {}).name) + '</span><span>その他</span><span>' + (esc(t.note) || 'なし') + '</span></div>' +
+      '<div class="phs">' + photosOf(t.id).map((p) => { const u = phUrl(p); return '<button class="ph" data-a="photo" data-v="' + p.id + '" aria-label="写真' + (p.note ? '：' + esc(p.note) : '') + '">' + (u ? '<img src="' + u + '" alt="">' : '<span>読み込み中</span>') + (p.note ? '<b>' + esc(p.note) + '</b>' : '') + '</button>'; }).join('') + '<label class="ph add">＋<br>写真<input type="file" id="phin" data-t="' + t.id + '" accept="image/*" style="display:none"></label></div>' +
       '<div class="g2"><a class="btn p" href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn" data-a="' + (ui.tab === 'map' ? 'tocheck' : 'tomap') + '" data-t="' + t.id + '">' + (ui.tab === 'map' ? '見回りを入力' : '地図で場所を見る') + '</button></div>' +
       '<p class="note" style="margin:0">グループ（罠場）を変える：地図の位置はそのまま</p><div class="row"><select class="inp" id="mvarea" aria-label="グループ（罠場）を変える">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (a.id === t.area ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="mvtrap" data-t="' + t.id + '">グループを変更</button></div>' + (t.gone ? '' : '<button class="btn s" data-a="markmove" data-v="' + t.id + '">地図上の位置を動かす</button>') + (t.gone ? '<p class="note" style="margin:0">' + md(t.gone) + ' に地図から外しました。以降の見回りは自動で「見回り不要」になります。</p><button class="btn s" data-a="ungone" data-t="' + t.id + '">地図に戻す</button>' : (s.cg ? '<div class="row wrap"><button class="btn s warn go" data-a="gone" data-t="' + t.id + '">本当に外す</button><button class="btn s" data-a="gone0">やめる</button></div>' : '<button class="btn s warn" data-a="gone1">この罠を地図から外す（以降は見回り不要）</button>')) + (canDelTrap(t) ? (ui.delq === 'trap:' + t.id ? '<div class="row wrap"><button class="btn s warn go" data-a="trapdel" data-t="' + t.id + '">本当に削除する（記録も消える）</button><button class="btn s" data-a="delx0">やめる</button></div>' : '<button class="btn s warn" data-a="trapdel" data-t="' + t.id + '">この罠を削除（記録ごと消す）</button>') : '<p class="note" style="margin:0">この罠の削除は、置いた人（' + esc(t.by || '不明') + '）か、代表・副代表ができます。</p>');
   }
@@ -561,7 +625,7 @@ function vSheet() {
   if (s.k === 'pin') {
     const a = areaOf(s.a), ts = liveTraps(a.id), left = ts.filter((t) => trapState(t) === 'todo').length;
     const ll = areaPos(a).map((v) => v.toFixed(6));
-    return hd(esc(a.name)) + '<p class="sub" style="margin:0">罠 ' + ts.length + '基 ・ 今日まだ ' + left + '基</p><div class="g2"><button class="btn p" data-a="openarea" data-v="' + a.id + '">罠の位置を見る</button><a class="btn" href="' + gmap(ll) + '" target="_blank" rel="noopener" style="font-size:13px">Googleマップで案内</a></div><button class="btn s" data-a="savemap" data-v="' + a.id + '">' + (a.saved ? '地図を保存し直す（' + md(a.saved) + ' 保存済み）' : '圏外用に地図を保存する') + '</button>';
+    return hd(esc(a.name)) + '<p class="sub" style="margin:0">罠 ' + ts.length + '基 ・ 今日まだ ' + left + '基</p><div class="g2"><button class="btn p" data-a="openarea" data-v="' + a.id + '">罠の位置を見る</button><a class="btn" href="' + gmap(ll) + '" target="_blank" rel="noopener" style="font-size:13px">Googleマップで案内</a></div><button class="btn s" data-a="tab" data-v="set" data-g="trap">圏外用の地図の保存は「設定」へ ›</button>';
   }
   if (s.k === 'areas') {
     let h = hd('罠場を編集') + '<p class="note">名前の変更、統合（ほかの罠場にまとめる）、分割（罠を選んで新しい罠場へ）、非表示ができます。</p>';
@@ -698,7 +762,7 @@ const act = {
   fitall() { ui.sheet = null; ui.pin = null; ui.trap = null; if (map) fitAll(); },
   markhere() { if (!here) return; ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
   placehere() { if (!here) return; ui.sheet = { k: 'newtrap', lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
-  savemap(el) { saveTiles(areaOf(el.dataset.v)); },
+  savemap() { saveChiba(); }, savestop() { mapSaving = false; },
   saveseason() { const a = val('ps'), b = val('pe'); if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください'); S.season = { start: a, end: b }; log('猟期の期間を ' + md(a) + '〜' + md(b) + ' に変更'); toast('猟期の期間を決めました' + (dayDiff(a, b) > 62 ? '（2か月を超えています）' : '')); },
   trialrep() { S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); member(S.me).role = '代表'; toast('試用のため、あなたを代表にしました'); },
   hand1() { if (!val('handto')) return; ui.handover = val('handto'); }, hand0() { ui.handover = false; },
@@ -707,7 +771,7 @@ const act = {
   approveme() { delete member(S.me).pending; (S.join[D(0)] = S.join[D(0)] || {})[S.me] = true; toast('参加が許可されました'); },
   approve(el) { const m = member(el.dataset.n); delete m.pending; log(m.name + ' の参加を許可'); toast(m.name + ' の参加を許可しました'); },
   reject(el) { S.members = S.members.filter((m) => m.name !== el.dataset.n); log(el.dataset.n + ' の参加を断った'); },
-  tab(el) { ui.tab = el.dataset.v; ui.sheet = null; ui.place = null; ui.rpts = []; ui.sel = null; ui.trap = null; ui.pin = null; ui.reset = false; ui.handover = false; ui.ns = false; },
+  tab(el) { ui.tab = el.dataset.v; if (el.dataset.g) ui.setg = el.dataset.g; ui.sheet = null; ui.place = null; ui.rpts = []; ui.sel = null; ui.trap = null; ui.pin = null; ui.reset = false; ui.handover = false; ui.ns = false; },
   close() { ui.sheet = null; ui.trap = null; ui.pin = null; ui.optEdit = false; ui.optSel = null; },
   tick(el) { const it = S.lists.find((l) => l.id === el.dataset.l).items.find((i) => i.id === el.dataset.i); it.done = !it.done; it.doneBy = it.done ? S.me : ''; },
   additem(el) { const t = val('add_' + el.dataset.l); if (!t) return; const l = S.lists.find((x) => x.id === el.dataset.l); if (l.id === 'fb' && l.items.some((i) => norm(i.text) === norm(t))) return fail('同じ要望がすでにあります。下の一覧で「私も」を押してください'); l.items.push({ id: uid(), text: t, by: S.me, at: D(0), done: false }); },
@@ -842,8 +906,12 @@ const act = {
   leadrole(el) { const r = el.dataset.v; if (S.leadRoles.includes(r)) { if (myRole() === r) return fail('自分の役職の権限は外せません'); S.leadRoles = S.leadRoles.filter((x) => x !== r); } else S.leadRoles.push(r); log('役職「' + r + '」の権限を変更'); },
   addtype() { const n = val('newtype'); if (!n) return; S.types.push({ id: uid(), label: n, ch: n.slice(0, 1), shape: 'c' }); log('罠の種類「' + n + '」を追加'); },
   trapdel(el) { const id = el.dataset.t, t = S.traps.find((x) => x.id === id); if (!t) return; if (!canDelTrap(t)) return fail('置いた人か、代表・副代表だけが消せます'); if (ui.delq !== 'trap:' + id) { ui.delq = 'trap:' + id; return; } ui.delq = null; dropTraps([id]); ui.sheet = null; ui.trap = null; toast('罠を削除しました'); },
+  photo(el) { ui.delq = null; ui.sheet = { k: 'photo', p: el.dataset.v }; },
+  phback(el) { ui.delq = null; ui.sheet = S.traps.some((t) => t.id === el.dataset.v) ? { k: 'trap', t: el.dataset.v } : null; },
+  phsave(el) { const p = (S.photos || []).find((x) => x.id === el.dataset.v); if (!p) return; p.note = val('phnote'); ui.sheet = { k: 'trap', t: p.trap }; toast('写真の説明を保存しました'); },
+  phdel(el) { const p = (S.photos || []).find((x) => x.id === el.dataset.v); if (!p) return; if (!(isLead() || myRole() === '副代表' || p.by === S.me)) return fail('載せた人か、代表・副代表だけが消せます'); if (ui.delq !== 'ph:' + p.id) { ui.delq = 'ph:' + p.id; return; } ui.delq = null; phDrop([p]); log('写真を消した'); ui.sheet = { k: 'trap', t: p.trap }; toast('写真を消しました'); },
   wipe1() { ui.wipe = true; }, wipe0() { ui.wipe = false; },
-  wipe2() { if (!['代表', '副代表'].includes(myRole())) return fail('代表と副代表だけができます'); const n = S.traps.length; S.traps.forEach((t) => { delete S.checks[t.id]; }); S.traps = []; ui.wipe = false; ui.trap = null; log('今の猟期の罠 ' + n + ' 基をすべて削除'); toast('罠 ' + n + ' 基を削除しました'); },
+  wipe2() { if (!['代表', '副代表'].includes(myRole())) return fail('代表と副代表だけができます'); const n = S.traps.length; S.traps.forEach((t) => { delete S.checks[t.id]; }); phDrop((S.photos || []).slice()); S.traps = []; ui.wipe = false; ui.trap = null; log('今の猟期の罠 ' + n + ' 基をすべて削除'); toast('罠 ' + n + ' 基を削除しました'); },
   reset1() { ui.reset = true; }, reset0() { ui.reset = false; },
   reset2() { S = seed(); ui.tab = 'home'; ui.reset = false; },
   here() { if (ui.sheet && ui.sheet.k === 'lochelp') ui.sheet = null; if (ui.tab !== 'map' || !map) { ui.tab = 'map'; setTimeout(() => { if (map) { startHere(); render(); } }, 400); return; } startHere(); },
@@ -1021,6 +1089,7 @@ document.addEventListener('input', hintGo);
 document.addEventListener('change', (e) => {
   const t = e.target; hintGo();
   if (t.dataset.c === 'role') { const m = member(t.dataset.n); m.role = t.value; log(m.name + ' の役職を「' + (t.value || 'なし') + '」に変更'); save(); render(); }
+  if (t.id === 'phin' && t.files && t.files[0]) phIn(t.files[0], t.dataset.t);
   if (t.id === 'tarea') { const r = document.getElementById('tareanewrow'), on = t.value === '__new'; if (ui.sheet) ui.sheet.newa = on; if (r) { r.style.display = on ? '' : 'none'; if (on) document.getElementById('tareanew').focus(); } }
   if (t.id === 'adate' && t.value) { ui.adate = t.value; ui.sel = null; render(); }
   if (t.id === 'gpxin' && t.files && t.files[0]) gpxIn(t.files[0]);
@@ -1039,3 +1108,4 @@ document.addEventListener('drop', (e) => { const g = e.target.closest('[data-a="
 fixNames();
 render();
 if (API) syncInit();
+phOpen();

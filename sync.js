@@ -7,12 +7,12 @@ try { SY = Object.assign(SY, JSON.parse(localStorage.getItem(SKEY)) || {}); } ca
 if (!SY.token) { try { SY.token = sessionStorage.getItem('hc-tok') || ''; } catch (e) { /* 使えない環境 */ } }
 const sySave = () => { try { const o = Object.assign({}, SY); if (!SY.trust) { o.token = ''; sessionStorage.setItem('hc-tok', SY.token); } localStorage.setItem(SKEY, JSON.stringify(o)); } catch (e) { /* 保存できない環境 */ } };
 const api = (q) => fetch(API, { method: 'POST', body: JSON.stringify(q) }).then((r) => r.json());
-const ARR = ['members', 'areas', 'traps', 'marks', 'routes'], CFG = ['season', 'roles', 'leadRoles', 'opts', 'attrDefs', 'types', 'markDefs', 'fbOpen', 'links'];
+const ARR = ['members', 'areas', 'traps', 'marks', 'routes', 'photos'], CFG = ['season', 'roles', 'leadRoles', 'opts', 'attrDefs', 'types', 'markDefs', 'fbOpen', 'links'];
 
 function flat(s) {
   const o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
   CFG.forEach((k) => put('cfg/' + k, s[k]));
-  ARR.forEach((a) => s[a].forEach((x) => put(a + '/' + (a === 'members' ? x.name : x.id), x)));
+  ARR.forEach((a) => (s[a] || []).forEach((x) => put(a + '/' + (a === 'members' ? x.name : x.id), x)));
   Object.keys(s.checks).forEach((t) => Object.keys(s.checks[t]).forEach((d) => put('checks/' + t + '/' + d, s.checks[t][d])));
   Object.keys(s.join).forEach((d) => Object.keys(s.join[d]).forEach((n) => { if (s.join[d][n]) put('join/' + d + '/' + n, true); }));
   Object.keys(s.assign).forEach((d) => { const A = s.assign[d]; if (A.done || A.groups.some((g) => g.members.length || g.areas.length)) put('assign/' + d, A); });
@@ -39,7 +39,7 @@ function unflat(b, old) {
   items.forEach((x) => { const l = s.lists.find((y) => y.id === x[0]); if (l) l.items.push(x[1]); });
   // 並び順は、今の画面の順を保つ（新しく届いたものは後ろ）
   const ord = (arr, oldArr, f) => { const ix = {}; oldArr.forEach((x, i) => { ix[f(x)] = i; }); return arr.map((x, i) => [x, ix[f(x)] === undefined ? 1e9 + i : ix[f(x)]]).sort((a, c) => a[1] - c[1]).map((x) => x[0]); };
-  ARR.forEach((a) => { s[a] = ord(s[a], old[a], (x) => (a === 'members' ? x.name : x.id)); });
+  ARR.forEach((a) => { s[a] = ord(s[a], old[a] || [], (x) => (a === 'members' ? x.name : x.id)); });
   s.lists = ord(s.lists, old.lists, (x) => x.id);
   s.lists.forEach((l) => { const o = old.lists.find((x) => x.id === l.id); if (o) l.items = ord(l.items, o.items, (x) => x.id); });
   return s;
@@ -59,7 +59,7 @@ function syncSoon(ms) { clearTimeout(syTimer); syTimer = setTimeout(syncNow, ms 
 function syncAfterSave() { if (!API || !SY.token) return; syncDiff(); syncUI(); if (SY.out.length) syncSoon(); }
 function syncUI() {
   const el = document.getElementById('syncbar'); if (!el) return;
-  const n = SY.out.length, off = navigator.onLine === false;
+  const n = SY.out.length + (typeof PH !== 'undefined' ? PH.out.length : 0), off = navigator.onLine === false;
   el.textContent = (n ? (off ? '圏外 ・ ' : '') + '未送信 ' + n + '件（つながると自動で送ります）' : off ? '圏外' : '') + (syErr && !off ? (n ? ' ・ ' : '') + '送受信エラー：' + syErr : '');
   el.style.display = API && SY.token && el.textContent ? '' : 'none';
 }
@@ -67,8 +67,8 @@ function syncNow() {
   if (!API || !SY.token || syBusy) return Promise.resolve();
   if (navigator.onLine === false) { syncUI(); return Promise.resolve(); }
   syBusy = true; syncDiff();
-  const sent = SY.pulled ? SY.out.slice() : [];
-  return api({ a: 'sync', token: SY.token, since: SY.rev, ops: sent }).then((r) => {
+  const sent = SY.pulled ? SY.out.slice() : [], psent = SY.pulled && typeof PH !== 'undefined' ? PH.out.slice(0, 4) : [];   // 写真は大きいので、少しずつ送る
+  return api({ a: 'sync', token: SY.token, since: SY.rev, ops: sent.concat(psent) }).then((r) => {
     syBusy = false;
     if (r.err === 'auth') { SY.token = ''; SY.status = ''; S.me = null; sySave(); save(); render(); return; }
     if (r.err) throw new Error(r.err);
@@ -76,9 +76,10 @@ function syncNow() {
     if (r.pending || r.out) { SY.status = r.out ? 'out' : 'pending'; sySave(); render(); return; }
     SY.status = 'ok';
     SY.out = SY.out.filter((o) => !sent.some((x) => x.k === o.k && x.t === o.t));
-    const wait = {}; SY.out.forEach((o) => { wait[o.k] = 1; });
-    let changed = !SY.pulled;
-    (r.recs || []).forEach((x) => { if (wait[x.k]) return; const was = SY.base[x.k]; if (x.v == null) delete SY.base[x.k]; else SY.base[x.k] = x.v; if (was !== SY.base[x.k]) changed = true; });
+    if (psent.length) phSent(psent);
+    const wait = {}; SY.out.forEach((o) => { wait[o.k] = 1; }); if (typeof PH !== 'undefined') PH.out.forEach((o) => { wait[o.k] = 1; });
+    let changed = !SY.pulled, pchg = false;
+    (r.recs || []).forEach((x) => { if (wait[x.k]) return; if (x.k.indexOf('pd/') === 0) { if (typeof PH !== 'undefined' && PH.d[x.k] !== (x.v == null ? undefined : x.v)) { phPut(x.k, x.v); pchg = true; } return; } const was = SY.base[x.k]; if (x.v == null) delete SY.base[x.k]; else SY.base[x.k] = x.v; if (was !== SY.base[x.k]) changed = true; });
     SY.rev = r.rev; const first = !SY.pulled; SY.pulled = true;
     if (changed) {
       const me = S.me; S = unflat(SY.base, S); S.me = me; fixNames();
@@ -86,8 +87,9 @@ function syncNow() {
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 保存できない環境 */ }
       ui.keep = true; render();
     }
+    if (pchg && !changed) { ui.keep = true; render(); }
     syncDiff(); sySave(); syncUI();
-    if (SY.out.length) syncSoon(first ? 0 : 1500);
+    if (SY.out.length || (typeof PH !== 'undefined' && PH.out.length)) syncSoon(first ? 0 : 1500);
   }).catch((e) => { syBusy = false; syErr = String((e && e.message) || e).slice(0, 80); syncUI(); });
 }
 // 登録の画面（スプレッドシートにつないだとき）
