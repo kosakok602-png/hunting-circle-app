@@ -154,7 +154,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-54';
+const VER = '12/28-55';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -452,8 +452,12 @@ function vSheet() {
   if (s.k === 'cell') {
     const t = S.traps.find((x) => x.id === s.t), r = (S.checks[s.t] || {})[s.d];
     const line = (x) => esc((optOf(x.o) || {}).label || '') + ' ／ 入力：' + esc(x.by) + '（' + new Date(x.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + '）' + (x.with && x.with.length ? ' ／ 同行：' + esc(x.with.join('、')) : '');
-    let h = hd(esc(t.name) + ' ・ ' + md(s.d)) + (r ? '<div id="whoinfo" style="font-size:13px;line-height:1.6;margin-bottom:10px">' + line(r) + (r.hist || []).map((x) => '<br><span style="color:#666">前の入力：' + line(x) + '</span>').join('') + '</div>' : '') + '<div class="g3">' + S.opts.filter((o) => ui.optEdit || !o.hidden).map((o) => '<button class="opt' + (o.label.length > 5 ? ' sm' : '') + '" style="background:' + (o.hidden ? '#DDD;color:#777' : o.color) + '" data-a="opt" data-v="' + o.id + '">' + esc(o.label) + '</button>').join('') + '</div>';
-    if (ui.optEdit) h += '<p class="note">項目をタップすると「使う／使わない」が切り替わります（灰色＝使わない）。</p><div class="row"><input class="inp" id="newopt" maxlength="10" placeholder="新しい項目の名前" aria-label="新しい項目の名前"><button class="btn p s" style="height:44px" data-a="addopt">追加</button></div>';
+    let h = hd(esc(t.name) + ' ・ ' + md(s.d)) + (r ? '<div id="whoinfo" style="font-size:13px;line-height:1.6;margin-bottom:10px">' + line(r) + (r.hist || []).map((x) => '<br><span style="color:#666">前の入力：' + line(x) + '</span>').join('') + '</div>' : '') + '<div class="g3">' + S.opts.filter((o) => ui.optEdit || !o.hidden).map((o) => '<button class="opt' + (o.label.length > 5 ? ' sm' : '') + '" style="background:' + (o.hidden ? '#DDD;color:#777' : o.color) + (ui.optEdit && ui.optSel === o.id ? ';outline:3px solid #1A1A1A;outline-offset:2px' : '') + '" data-a="opt" data-v="' + o.id + '">' + esc(o.label) + '</button>').join('') + '</div>';
+    if (ui.optEdit) {
+      const o = optOf(ui.optSel), OC = ['#1F5FA8', '#2F8F5B', '#C0392B', '#E02B20', '#D98A00', '#8E44AD', '#6B716E', '#1A1A1A'], used = o && Object.keys(S.checks).some((t) => Object.keys(S.checks[t]).some((d) => S.checks[t][d] && S.checks[t][d].o === o.id)), dq = o && ui.delq === 'opt:' + o.id;
+      h += o ? '<div style="border:2px solid #1A1A1A;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;flex:none"><b style="font-size:14px">「' + esc(o.label) + '」を編集</b><div class="row" style="gap:8px;flex-wrap:wrap"><span style="font-size:13px">色</span>' + OC.map((c) => '<button class="swc' + (o.color === c ? ' on' : '') + '" style="background:' + c + '" data-a="optcol" data-v="' + c + '" aria-label="色を変える"></button>').join('') + '</div><div class="row wrap" style="gap:6px"><button class="btn s" data-a="opthide">' + (o.hidden ? '使うに戻す' : '使わないにする') + '</button><button class="btn s warn' + (dq ? ' go' : '') + '" data-a="optdel">' + (dq ? '本当に削除する' : '削除') + '</button>' + (dq ? '<button class="btn s" data-a="delx0">やめる</button>' : '') + '</div>' + (used || o.id === 'set' ? '<p class="note" style="margin:0">' + (o.id === 'set' ? '「設置」は罠を置いたときに自動で使うため、削除できません。' : 'すでに記録で使われているため、削除できません。') + '出したくないときは「使わないにする」を押してください。</p>' : '') + '</div>' : '<p class="note" style="margin:0"><b>編集したい項目をタップしてください。</b>色の変更・使う／使わない・削除ができます。</p>';
+      h += '<div class="row" style="flex:none"><input class="inp" id="newopt" maxlength="10" placeholder="新しい項目の名前" aria-label="新しい項目の名前"><button class="btn p s" style="height:44px" data-a="addopt">追加</button></div>';
+    }
     return h + '<div class="row">' + (r ? '<button class="btn s" data-a="clearcell">空に戻す</button>' : '') + '<button class="btn s" data-a="optedit">' + (ui.optEdit ? '編集を終わる' : '項目を編集') + '</button></div>';
   }
   if (s.k === 'who') {
@@ -675,7 +679,7 @@ const act = {
   approve(el) { const m = member(el.dataset.n); delete m.pending; log(m.name + ' の参加を許可'); toast(m.name + ' の参加を許可しました'); },
   reject(el) { S.members = S.members.filter((m) => m.name !== el.dataset.n); log(el.dataset.n + ' の参加を断った'); },
   tab(el) { ui.tab = el.dataset.v; ui.sheet = null; ui.place = null; ui.rpts = []; ui.sel = null; ui.trap = null; ui.pin = null; ui.reset = false; ui.handover = false; ui.ns = false; },
-  close() { ui.sheet = null; ui.trap = null; ui.pin = null; ui.optEdit = false; },
+  close() { ui.sheet = null; ui.trap = null; ui.pin = null; ui.optEdit = false; ui.optSel = null; },
   tick(el) { const it = S.lists.find((l) => l.id === el.dataset.l).items.find((i) => i.id === el.dataset.i); it.done = !it.done; it.doneBy = it.done ? S.me : ''; },
   additem(el) { const t = val('add_' + el.dataset.l); if (!t) return; const l = S.lists.find((x) => x.id === el.dataset.l); if (l.id === 'fb' && l.items.some((i) => norm(i.text) === norm(t))) return fail('同じ要望がすでにあります。下の一覧で「私も」を押してください'); l.items.push({ id: uid(), text: t, by: S.me, at: D(0), done: false }); },
   vote(el) { const it = S.lists.find((x) => x.id === 'fb').items.find((i) => i.id === el.dataset.i); it.votes = it.votes || []; if (it.votes.includes(S.me)) it.votes = it.votes.filter((n) => n !== S.me); else it.votes.push(S.me); },
@@ -685,15 +689,24 @@ const act = {
   opt(el) {
     const o = optOf(el.dataset.v), s = ui.sheet;
     if (!ui.optEdit && !inSeason(s.d)) return fail('猟期の外の日には入力できません');
-    if (ui.optEdit) { o.hidden = !o.hidden; log('見回りの項目「' + o.label + '」を' + (o.hidden ? '使わないに' : '使うに') + '変更'); return; }
+    if (ui.optEdit) { ui.optSel = ui.optSel === o.id ? null : o.id; ui.delq = null; return; }
     const c = S.checks[s.t] = S.checks[s.t] || {}, prev = c[s.d];
     c[s.d] = { o: o.id, by: S.me, with: companions(s.d), at: Date.now(), hist: prev ? [{ o: prev.o, by: prev.by, with: prev.with, at: prev.at }].concat(prev.hist || []).slice(0, 5) : [] };
     const co = c[s.d].with; ui.sheet = null; if (co.length) toast('同じ組の ' + co.join('、') + ' の分としても記録しました');
   },
   clearcell() { const s = ui.sheet; delete S.checks[s.t][s.d]; ui.sheet = null; },
   who() { ui.sheet = { k: 'who', t: ui.sheet.t, d: ui.sheet.d }; },
-  optedit() { ui.optEdit = !ui.optEdit; },
-  addopt() { const n = val('newopt'); if (!n) return; S.opts.push({ id: uid(), label: n, color: '#6B716E', kind: 'ok' }); log('見回りの項目「' + n + '」を追加'); },
+  optedit() { ui.optEdit = !ui.optEdit; ui.optSel = null; ui.delq = null; },
+  optcol(el) { const o = optOf(ui.optSel); if (!o) return; o.color = el.dataset.v; log('見回りの項目「' + o.label + '」の色を変更'); },
+  opthide() { const o = optOf(ui.optSel); if (!o) return; o.hidden = !o.hidden; log('見回りの項目「' + o.label + '」を' + (o.hidden ? '使わないに' : '使うに') + '変更'); },
+  optdel() {
+    const o = optOf(ui.optSel); if (!o) return;
+    if (o.id === 'set') return fail('「設置」は削除できません。「使わないにする」を使ってください');
+    if (Object.keys(S.checks).some((t) => Object.keys(S.checks[t]).some((d) => S.checks[t][d] && S.checks[t][d].o === o.id))) return fail('すでに記録で使われているため、削除できません。「使わないにする」を使ってください');
+    if (ui.delq !== 'opt:' + o.id) { ui.delq = 'opt:' + o.id; return; }
+    ui.delq = null; S.opts = S.opts.filter((x) => x !== o); ui.optSel = null; log('見回りの項目「' + o.label + '」を削除'); toast('削除しました');
+  },
+  addopt() { const n = val('newopt'); if (!n) return; const id = uid(); S.opts.push({ id: id, label: n, color: '#6B716E', kind: 'ok' }); ui.optSel = id; log('見回りの項目「' + n + '」を追加'); toast('追加しました。下で色を選べます'); },
   trapinfo(el) { ui.sheet = { k: 'trap', t: el.dataset.t }; },
   tomap(el) { const t = S.traps.find((x) => x.id === el.dataset.t); ui.tab = 'map'; ui.trap = t.id; ui.sheet = { k: 'trap', t: t.id }; ui.goto = { ll: [t.lat, t.lon], z: 17 }; },
   tocheck(el) { ui.tab = 'check'; ui.sheet = { k: 'cell', t: el.dataset.t, d: D(0) }; ui.trap = null; },
