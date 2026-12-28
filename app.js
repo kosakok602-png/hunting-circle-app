@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-51';
+const VER = '12/28-52';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -468,6 +468,12 @@ function vSheet() {
     const las = liveAreas();
     return hd('罠を設置') + (las.length ? '<div class="row"><select class="inp" id="tarea" aria-label="罠場">' + las.map((a) => '<option value="' + a.id + '"' + (a.id === nearArea(s.lat, s.lon) ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div><div class="row"><input class="inp" id="tareanew" maxlength="10" placeholder="新しい罠場を作るときだけ、名前を入れる" aria-label="新しい罠場の名前"></div>' : '<div class="row"><input class="inp" id="tareanew" maxlength="10" placeholder="罠場（グループ）の名前　例：罠場A" aria-label="罠場の名前"></div>') + '<div class="row"><select class="inp" id="ttype" aria-label="罠の種類">' + S.types.map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select></div><div class="row"><input class="inp" id="tnote" placeholder="メモ（目印など）" aria-label="メモ"></div><p class="note"><b style="color:#B3261E">⚠ メモに実名は書かない</b><br>名前は「罠場名-番号」で自動で付きます。<br>設置者は「' + esc(S.me) + '」、設置日は今日で記録し、見回り表の今日のマスに「設置」が入ります。</p><button class="btn p" data-a="savetrap">この場所に設置する</button>';
   }
+  if (s.k === 'imp') {
+    const ars = liveAreas(), own = s.pts.filter((p) => p.area).length, tr = s.pts.filter((p) => p.kd === '罠').length;
+    return hd('ファイルから取り込む') + '<p class="sub" style="margin-top:0">地点 <b style="color:#1A1A1A">' + s.pts.length + '件</b>' + (s.routes.length ? '・道筋 ' + s.routes.length + '件' : '') + 'が見つかりました' + (s.skip ? '（すでにある ' + s.skip + '件は除きました）' : '') + '。<br>' + esc(s.pts.slice(0, 4).map((p) => p.note || '名前なし').join('、')) + (s.pts.length > 4 ? ' ほか' : '') + '</p>' +
+      '<div style="border:1px solid #1A1A1A;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px"><b>罠として入れる</b>' + (own ? '<p class="note" style="margin:0">ファイルに罠場の名前がある地点（' + own + '件）は、その罠場に入ります。</p>' : '') + (s.pts.some((p) => p.kd === '目印') ? '<p class="note" style="margin:0">ファイルで「目印」となっている地点（' + s.pts.filter((p) => p.kd === '目印').length + '件）は、目印のまま入ります。</p>' : '') + '<select class="inp" id="imparea" aria-label="入れる罠場"><option value="">罠場を選ぶ' + (own === s.pts.length ? '（選ばなくてもよい）' : '') + '</option>' + ars.map((a) => '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('') + '</select><input class="inp" id="impareanew" maxlength="12" placeholder="または、新しい罠場の名前" aria-label="新しい罠場の名前"><select class="inp" id="imptype" aria-label="罠の種類">' + S.types.map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select><button class="btn' + (tr ? ' p' : '') + '" data-a="impgo" data-v="trap">' + s.pts.length + '件を罠として入れる</button><p class="note" style="margin:0">罠の名前は「罠場-番号」で自動に付きます。ファイルの名前はメモに入ります。</p></div>' +
+      '<div style="border:1px solid #1A1A1A;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:10px"><b>目印として入れる</b><select class="inp" id="impkind" aria-label="目印の種類">' + S.markDefs.map((d) => '<option value="' + d.id + '"' + (d.id === 'fork' ? ' selected' : '') + '>' + esc(d.label) + '</option>').join('') + '</select><button class="btn" data-a="impgo" data-v="mark">' + s.pts.length + '件を目印として入れる</button></div>';
+  }
   if (s.k === 'info') return hd(esc(s.t)) + '<p style="white-space:pre-line;font-size:15px;line-height:1.7;margin:0">' + esc(s.b) + '</p>';
   if (s.k === 'text') return hd('要望（長押しでコピー）') + '<textarea class="inp" style="height:200px;padding:10px" readonly>' + esc(s.t) + '</textarea>';
   if (s.k === 'lochelp') {
@@ -485,7 +491,7 @@ function vSheet() {
   if (s.k === 'menu') {
     return hd('目印などを置く') + '<b style="font-size:14px">置くものを選ぶ（罠以外）</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="markplace" data-v="' + d.id + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '<button class="btn s" data-a="routestart">┅ 歩く道筋を描く</button></div><div class="row"><input class="inp" id="newmarkdef" maxlength="8" placeholder="記号の種類を増やす（例：水場）" aria-label="新しい記号の種類"><button class="btn s" style="height:44px" data-a="addmarkdef">追加</button>' + delBtn('markdef') + '</div>' + delPanel('markdef', S.markDefs.map((d) => ({ id: d.id, label: d.label })), '地図に置いてある種類は消せません。先に記号を消すか、種類を変えてください。') + '<b style="font-size:14px">広い地図でも表示する種類</b><p class="note" style="margin:0">チェックを入れた種類は、地図を引いても表示されます。入れない種類は、拡大したときだけ出ます。</p><div class="row wrap" style="gap:6px 14px">' + S.markDefs.map((d) => '<label style="display:inline-flex;align-items:center;gap:6px;font-size:15px;min-height:36px"><input type="checkbox" data-c="wide" data-id="' + esc(d.id) + '"' + (wideKind(d.id) ? ' checked' : '') + ' style="width:22px;height:22px">' + esc(d.label) + '</label>').join('') + '</div>' +
       '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>' +
-      '<b style="font-size:14px">ジオグラフィカと連携（GPXファイル）</b><div class="row wrap"><button class="btn s" data-a="gpxout">罠・記号を書き出す</button><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">ファイルを読み込む<input type="file" id="gpxin" accept=".gpx,.kml,.xml,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml,application/xml,application/octet-stream" style="display:none"></label></div><p class="note" style="margin:0">書き出したファイルをジオグラフィカで開くと、罠や駐車場がマーカーとして入ります。読み込むと、ジオグラフィカのマーカーが「分岐・目印」として、トラックが道筋として入ります。</p>';
+      '<b style="font-size:14px">ほかのアプリと連携（ジオグラフィカなど）</b><p class="note" style="margin:0">書き出す：罠・目印・道筋をファイルにします。</p><div class="row wrap"><button class="btn s" data-a="gpxout" data-v="gpx">GPX（ジオグラフィカ用）</button><button class="btn s" data-a="gpxout" data-v="kml">KML</button><button class="btn s" data-a="gpxout" data-v="csv">CSV（表）</button></div><p class="note" style="margin:0">読み込む：GPX・KML・CSV のファイルから、罠や目印を入れます。罠にするか目印にするかは、読み込んだあとに選べます。</p><div class="row wrap"><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">ファイルを読み込む<input type="file" id="gpxin" accept=".gpx,.kml,.xml,.csv,.txt,text/csv,text/plain,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml,application/xml,application/octet-stream" style="display:none"></label></div>';
   }
   if (s.k === 'how') {
     const mv = s.pl.move && S.marks.find((x) => x.id === s.pl.move), nm = s.pl === 'trap' ? '罠' : esc(markDef(mv ? mv.kind : s.pl.mark).label) + (mv ? '」の新しい' : '');
@@ -699,19 +705,50 @@ const act = {
   },
   findpaste() { const s = ui.sheet; if (!navigator.clipboard || !navigator.clipboard.readText) return fail('この端末では自動で貼り付けられません。欄を長押しして「貼り付け」を選んでください'); navigator.clipboard.readText().then((t) => { if (ui.sheet !== s) return; t = (t || '').trim(); if (!t) { ui.keep = true; toast('コピーされたものがありません'); render(); return; } s.q = t; render(); act.findgo(); }, () => { ui.keep = true; toast('貼り付けが許可されませんでした。欄を長押しして「貼り付け」を選んでください'); render(); }); },
   findpick(el) { pickLoc(ui.sheet.res[+el.dataset.i]); },
-  gpxout() {
-    const x = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const w = (lat, lon, name, desc) => '<wpt lat="' + lat + '" lon="' + lon + '"><name>' + x(name) + '</name>' + (desc ? '<desc>' + x(desc) + '</desc>' : '') + '</wpt>';
-    const g = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="hunting-circle-app" xmlns="http://www.topografix.com/GPX/1/1">\n' +
-      S.traps.filter((t) => !t.gone && t.lat).map((t) => w(t.lat, t.lon, t.name, '罠')).concat(S.marks.map((m) => { const d = S.markDefs.find((k) => k.id === m.kind) || { label: '記号' }; return w(m.lat, m.lon, m.note || d.label, d.label); })).join('\n') + '\n' +
-      S.routes.map((r) => '<trk><name>' + x(r.name || '道筋') + '</name><trkseg>' + r.pts.map((p) => '<trkpt lat="' + p[0] + '" lon="' + p[1] + '"/>').join('') + '</trkseg></trk>').join('\n') + '\n</gpx>\n';
-    const name = 'wana-' + D(0) + '.gpx', dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([g], { type: 'application/gpx+xml' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); render(); };
+  gpxout(el) {
+    const fmt = (el && el.dataset.v) || 'gpx', x = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const traps = S.traps.filter((t) => !t.gone && t.lat), areaName = (t) => (S.areas.find((a) => a.id === t.area) || {}).name || '', typeName = (t) => (S.types.find((k) => k.id === t.type) || {}).label || '', defName = (m) => (S.markDefs.find((k) => k.id === m.kind) || { label: '記号' }).label;
+    let g, mimes;
+    if (fmt === 'csv') {
+      const q = (v) => '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
+      g = '\ufeff' + [['区分', '名前', '罠場', '種類', '緯度', '経度', 'メモ', '設置日', '登録した人']].concat(traps.map((t) => ['罠', t.name, areaName(t), typeName(t), t.lat, t.lon, t.note || '', t.date || '', t.by || '']), S.marks.map((m) => ['目印', m.note || defName(m), '', defName(m), m.lat, m.lon, m.note || '', '', m.by || ''])).map((r) => r.map(q).join(',')).join('\r\n') + '\r\n';
+      mimes = ['text/csv', 'text/plain'];
+    } else if (fmt === 'kml') {
+      const pm = (lat, lon, name, desc) => '<Placemark><name>' + x(name) + '</name>' + (desc ? '<description>' + x(desc) + '</description>' : '') + '<Point><coordinates>' + lon + ',' + lat + ',0</coordinates></Point></Placemark>';
+      g = '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>wana</name>\n' + traps.map((t) => pm(t.lat, t.lon, t.name, '罠 ' + typeName(t) + (t.note ? ' ' + t.note : ''))).concat(S.marks.map((m) => pm(m.lat, m.lon, m.note || defName(m), defName(m))), S.routes.map((r) => '<Placemark><name>' + x(r.name || '道筋') + '</name><LineString><coordinates>' + r.pts.map((p) => p[1] + ',' + p[0] + ',0').join(' ') + '</coordinates></LineString></Placemark>')).join('\n') + '\n</Document></kml>\n';
+      mimes = ['application/vnd.google-earth.kml+xml', 'application/xml', 'text/xml', 'application/octet-stream'];
+    } else {
+      const w = (lat, lon, name, desc) => '<wpt lat="' + lat + '" lon="' + lon + '"><name>' + x(name) + '</name>' + (desc ? '<desc>' + x(desc) + '</desc>' : '') + '</wpt>';
+      g = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="hunting-circle-app" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+        traps.map((t) => w(t.lat, t.lon, t.name, '罠 ' + typeName(t) + (t.note ? ' ' + t.note : ''))).concat(S.marks.map((m) => w(m.lat, m.lon, m.note || defName(m), defName(m)))).join('\n') + '\n' +
+        S.routes.map((r) => '<trk><name>' + x(r.name || '道筋') + '</name><trkseg>' + r.pts.map((p) => '<trkpt lat="' + p[0] + '" lon="' + p[1] + '"/>').join('') + '</trkseg></trk>').join('\n') + '\n</gpx>\n';
+      mimes = ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream'];
+    }
+    const name = 'wana-' + D(0) + '.' + fmt, dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([g], { type: mimes[0] })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); render(); };
+    if (fmt === 'csv') { ui.sheet = null; toast('CSVファイルを保存しました（罠 ' + traps.length + '件・目印 ' + S.marks.length + '件）'); return dl(); }
     try {
-      const f = ['application/gpx+xml', 'application/xml', 'text/xml', 'application/octet-stream'].map((t) => new File([g], name, { type: t })).find((x) => navigator.canShare && navigator.canShare({ files: [x] }));
+      const f = mimes.map((t) => new File([g], name, { type: t })).find((x) => navigator.canShare && navigator.canShare({ files: [x] }));
       if (f) { navigator.share({ files: [f], title: name }).then(() => {}, (e) => { if (e && e.name !== 'AbortError') dl(); }); return; }
     } catch (e) { /* 共有できない端末は保存する */ }
     ui.sheet = { k: 'info', t: 'ファイルを保存しました', b: 'このブラウザからは、ジオグラフィカへ直接渡せませんでした。保存した「' + name + '」を、次のどちらかで開いてください。\n\n・画面に出る「ダウンロード完了」の通知をタップし、開くアプリにジオグラフィカを選ぶ\n・「ファイル」アプリでこのファイルを長押しし、「共有」からジオグラフィカを選ぶ' };
     dl();
+  },
+  impgo(el) {
+    const k = ui.sheet, as = el.dataset.v; if (!k || k.k !== 'imp') return;
+    const addMark = (p, kind) => S.marks.push({ id: uid(), kind: kind, lat: p.lat, lon: p.lon, note: (p.note || '').slice(0, 20), color: '', by: S.me }); let nt = 0, nm = 0;
+    if (as === 'trap') {
+      const an = val('impareanew'), sel = val('imparea'), type = val('imptype');
+      if (!an && !sel && k.pts.some((p) => !p.area && p.kd !== '目印')) return fail('罠場を選ぶか、新しい罠場の名前を入れてください');
+      const areaFor = (nm, p) => { const ex = liveAreas().find((a) => norm(a.name) === norm(nm)); if (ex) return ex.id; const id = uid(); S.areas.push({ id: id, name: nm, lat: p.lat, lon: p.lon }); log('罠場「' + nm + '」を追加'); return id; };
+      k.pts.forEach((p) => { if (p.kd === '目印') { nm++; return addMark(p, (S.markDefs.find((d) => d.label === p.type) || { id: 'fork' }).id); } nt++; const ar = p.area ? areaFor(p.area, p) : an ? areaFor(an, p) : sel; const id = uid(), ty = (S.types.find((t) => t.label === p.type) || {}).id || type; S.traps.push({ id: id, name: '', type: ty, area: ar, lat: p.lat, lon: p.lon, by: S.me, date: D(0), note: (p.note || '').slice(0, 40) }); (S.checks[id] = {})[D(0)] = { o: 'set', by: S.me, with: [], at: Date.now(), hist: [] }; });
+      fixNames();
+    } else {
+      const kind = val('impkind') || 'fork';
+      k.pts.forEach((p) => { nm++; addMark(p, kind); });
+    }
+    k.routes.forEach((r) => S.routes.push({ id: uid(), name: r.name, by: S.me, pts: r.pts }));
+    log('ファイルから罠' + nt + '件・目印' + nm + '件・道筋' + k.routes.length + '件を取り込み'); ui.sheet = null;
+    toast('取り込みました：' + [nt ? '罠 ' + nt + '件' : '', nm ? '目印 ' + nm + '件' : ''].filter(Boolean).join('、') + (k.routes.length ? '、道筋 ' + k.routes.length + '件' : '') + (k.skip ? '（同じ場所の ' + k.skip + '件は飛ばしました）' : '')); setTimeout(() => { if (map) fitAll(); }, 300);
   },
   refresh() { toast('更新しています…'); Promise.resolve(syncNow()).then(() => { ui.toast = (typeof syErr !== 'undefined' && syErr) ? '更新できませんでした。電波のよい所でもう一度押してください' : '更新しました'; render(); setTimeout(() => { ui.toast = ''; ui.keep = true; render(); }, 2500); checkVer(); }); },
   update() { toast('最新版を取りに行きます…'); doUpdate(Date.now()); },
@@ -841,17 +878,36 @@ function gpxParse(txt) {
   return { marks: marks, routes: routes };
 }
 function gpxIn(file) { const r = new FileReader(); r.onload = () => gpxText(String(r.result)); r.readAsText(file); }
+// CSV（表のファイル）から地点を読む。見出しに「緯度」「経度」（または lat / lon）があればそれを使い、なければ数字の並びから探す
+function csvParse(txt) {
+  const rows = []; let row = [], cur = '', inq = false; txt = txt.replace(/^\ufeff/, '');
+  for (let i = 0; i < txt.length; i++) { const c = txt[i]; if (inq) { if (c === '"') { if (txt[i + 1] === '"') { cur += '"'; i++; } else inq = false; } else cur += c; } else if (c === '"') inq = true; else if (c === ',' || c === '\t') { row.push(cur); cur = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some((v) => v.trim())) rows.push(row); row = []; } else cur += c; }
+  row.push(cur); if (row.some((v) => v.trim())) rows.push(row);
+  if (!rows.length) return [];
+  const hd = rows[0].map((v) => v.trim().toLowerCase()), col = (re) => hd.findIndex((v) => re.test(v));
+  let la = col(/^(緯度|lat|latitude|y)$/), lo = col(/^(経度|lon|lng|long|longitude|x)$/); const hasHead = la >= 0 && lo >= 0;
+  const nm = hasHead ? col(/^(名前|名称|name|title|タイトル)$/) : -1, ar = hasHead ? col(/^(罠場|グループ|group|area)$/) : -1, ty = hasHead ? col(/^(種類|type)$/) : -1, me = hasHead ? col(/^(メモ|備考|説明|note|memo|desc|description|comment)$/) : -1, kd = hasHead ? col(/^(区分)$/) : -1;
+  const out = [];
+  rows.slice(hasHead ? 1 : 0).forEach((r) => {
+    let lat, lon, name = '';
+    if (hasHead) { lat = +r[la]; lon = +r[lo]; } else { const nums = r.map((v, i) => [i, +v]).filter((x) => r[x[0]].trim() !== '' && isFinite(x[1])); const a = nums.find((x) => x[1] >= 20 && x[1] <= 46), b = nums.find((x) => x[1] >= 122 && x[1] <= 154); if (!a || !b) return; lat = a[1]; lon = b[1]; name = (r.find((v) => v.trim() && !isFinite(+v)) || '').trim(); }
+    if (!isFinite(lat) || !isFinite(lon) || !(lat || lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return;
+    const g = (i) => (i >= 0 && r[i] ? r[i].trim() : ''); if (hasHead) name = g(nm);
+    out.push({ lat: lat, lon: lon, note: g(me) || name, area: g(ar), type: g(ty), kd: g(kd) });
+  });
+  return out;
+}
 function gpxText(txt) {
-  {
-    let g; try { g = gpxParse(txt); } catch (e) { g = { marks: [], routes: [] }; }
-    const near = (a, b) => Math.abs(a.lat - b.lat) < 0.00005 && Math.abs(a.lon - b.lon) < 0.00005, thin = (pts) => { const st = Math.ceil(pts.length / 200); return pts.filter((p, i) => i % st === 0 || i === pts.length - 1).map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]); };
-    let nm = 0, nr = 0, skip = 0;
-    g.marks.forEach((m) => { if (S.marks.concat(S.traps.filter((t) => !t.gone && t.lat)).some((x) => near(x, m))) { skip++; return; } S.marks.push({ id: uid(), kind: 'fork', lat: +m.lat.toFixed(6), lon: +m.lon.toFixed(6), note: m.note.slice(0, 20), color: '', by: S.me }); nm++; });
-    g.routes.forEach((t) => { const pp = thin(t.pts); if (S.routes.some((r) => r.pts.length === pp.length && near({ lat: r.pts[0][0], lon: r.pts[0][1] }, { lat: pp[0][0], lon: pp[0][1] }))) { skip++; return; } S.routes.push({ id: uid(), name: t.name.slice(0, 20), by: S.me, pts: thin(t.pts) }); nr++; });
-    ui.sheet = null;
-    if (nm || nr) { log('ファイルから記号' + nm + '件・道筋' + nr + '件を取り込み'); toast('取り込みました：記号 ' + nm + '件、道筋 ' + nr + '件' + (skip ? '（同じ場所の ' + skip + '件は飛ばしました）' : '')); } else toast(skip ? 'すべて取り込み済みでした' : '取り込めるマーカーや道筋が見つかりませんでした');
-    save(); render(); if (nm || nr) setTimeout(() => { if (map) fitAll(); }, 300);
-  }
+  let g; try { g = /^\s*</.test(txt) ? gpxParse(txt) : { marks: csvParse(txt), routes: [] }; } catch (e) { g = { marks: [], routes: [] }; }
+  const near = (a, b) => Math.abs(a.lat - b.lat) < 0.00005 && Math.abs(a.lon - b.lon) < 0.00005, thin = (pts) => { const st = Math.ceil(pts.length / 200); return pts.filter((p, i) => i % st === 0 || i === pts.length - 1).map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]); };
+  let skip = 0; const have = S.marks.concat(S.traps.filter((t) => !t.gone && t.lat)), pts = [], routes = [];
+  g.marks.forEach((m) => { m.lat = +m.lat.toFixed(6); m.lon = +m.lon.toFixed(6); if (have.concat(pts).some((x) => near(x, m))) { skip++; return; } pts.push(m); });
+  g.routes.forEach((t) => { const pp = thin(t.pts); if (S.routes.some((r) => r.pts.length === pp.length && near({ lat: r.pts[0][0], lon: r.pts[0][1] }, { lat: pp[0][0], lon: pp[0][1] }))) { skip++; return; } routes.push({ name: t.name.slice(0, 20), pts: pp }); });
+  if (pts.length) { ui.tab = 'map'; ui.sheet = { k: 'imp', pts: pts, routes: routes, skip: skip }; ui.toast = ''; render(); return; }   // 地点は、罠か目印かを選んでから入れる
+  ui.sheet = null;
+  if (routes.length) { routes.forEach((r) => S.routes.push({ id: uid(), name: r.name, by: S.me, pts: r.pts })); log('ファイルから道筋' + routes.length + '件を取り込み'); toast('取り込みました：道筋 ' + routes.length + '件' + (skip ? '（同じ場所の ' + skip + '件は飛ばしました）' : '')); setTimeout(() => { if (map) fitAll(); }, 300); }
+  else toast(skip ? 'すべて取り込み済みでした' : '取り込める地点や道筋が見つかりませんでした');
+  save(); render();
 }
 // ほかのアプリの「共有」からこのアプリへ送られたファイルを受け取る（ホーム画面に追加した Android で使える）
 if (/[?&]shared=1/.test(location.search) && window.caches) {
