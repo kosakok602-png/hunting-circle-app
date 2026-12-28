@@ -148,7 +148,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-9';
+const VER = '12/28-10';
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function vOnboard() {
@@ -317,7 +317,7 @@ function startHere() {
   if (watchId !== null) return fail('現在地を取得しています…');
   toast('現在地を取得しています…');
   watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; drawHere(); if (first) { map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); render(); } },
-    (e) => { navigator.geolocation.clearWatch(watchId); watchId = null; toast(e.code === 1 ? '位置情報の利用が許可されていません。スマホの設定で、このサイトの位置情報を許可してください' : '現在地を取得できませんでした。空の見える場所でもう一度試してください'); render(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    (e) => { navigator.geolocation.clearWatch(watchId); watchId = null; if (e.code === 1) ui.sheet = { k: 'lochelp' }; else toast('現在地を取得できませんでした。空の見える場所でもう一度試してください'); render(); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
 const tileXY = (lat, lon, z) => [Math.floor((lon + 180) / 360 * Math.pow(2, z)), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, z))];
 async function saveTiles(a) {
@@ -358,6 +358,12 @@ function vSheet() {
     return hd('罠を設置') + '<div class="row"><select class="inp" id="tarea" aria-label="罠場">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (a.id === nearArea(s.lat, s.lon) ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div><div class="row"><select class="inp" id="ttype" aria-label="罠の種類">' + S.types.map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select></div><div class="row"><input class="inp" id="tnote" placeholder="メモ（目印など）" aria-label="メモ"></div><p class="note"><b style="color:#B3261E">⚠ メモに実名は書かない</b><br>名前は「罠場名-番号」で自動で付きます。<br>設置者は「' + esc(S.me) + '」、設置日は今日で記録し、見回り表の今日のマスに「設置」が入ります。</p><button class="btn p" data-a="savetrap">この場所に設置する</button>';
   }
   if (s.k === 'text') return hd('要望（長押しでコピー）') + '<textarea class="inp" style="height:200px;padding:10px" readonly>' + esc(s.t) + '</textarea>';
+  if (s.k === 'lochelp') {
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua), chrome = /CriOS|Chrome/.test(ua);
+    const steps = ios ? ['「設定」アプリを開く', '「プライバシーとセキュリティ」→「位置情報サービス」をオンにする', '同じ画面で「' + (chrome ? 'Chrome' : 'Safari のWebサイト') + '」を選び、「このアプリの使用中」にする', '「正確な位置情報」もオンにする', 'この画面に戻り、下の「もう一度試す」を押す']
+      : ['アドレス欄の左のマーク（鍵など）を押す', '「権限」→「位置情報」を「許可」にする', '出てこないときは、スマホの「設定」→「アプリ」→「Chrome」→「権限」→「位置情報」を許可する', 'この画面に戻り、下の「もう一度試す」を押す'];
+    return hd('位置情報が許可されていません') + '<ol style="margin:0 0 12px;padding-left:22px;font-size:15px;line-height:1.7">' + steps.map((x) => '<li>' + x + '</li>').join('') + '</ol>' + (ios ? '' : '<a class="btn s" href="intent:#Intent;action=android.settings.LOCATION_SOURCE_SETTINGS;end">スマホの位置情報の設定を開く</a>') + '<button class="btn p" data-a="here">もう一度試す</button><p class="note">アプリから設定を直接変えることはできません。' + (ios ? 'iPhone では設定アプリを自分で開く必要があります。' : '') + '</p>';
+  }
   if (s.k === 'member') {
     const m = member(s.n), at = S.attrDefs.filter((a) => m.attrs[a.id]).map((a) => a.label);
     return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && m.role !== '代表' && m.role !== '副代表' ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '');
@@ -512,7 +518,7 @@ const act = {
   addtype() { const n = val('newtype'); if (!n) return; S.types.push({ id: uid(), label: n, ch: n.slice(0, 1), shape: 'c' }); log('罠の種類「' + n + '」を追加'); },
   reset1() { ui.reset = true; }, reset0() { ui.reset = false; },
   reset2() { S = seed(); ui.tab = 'home'; ui.reset = false; },
-  here() { startHere(); },
+  here() { if (ui.sheet && ui.sheet.k === 'lochelp') ui.sheet = null; startHere(); },
   openarea(el) { const a = areaOf(el.dataset.v), ps = liveTraps(a.id).map((t) => [t.lat, t.lon]); ui.sheet = null; ui.pin = null; if (ps.length > 1) map.fitBounds(L.latLngBounds(ps).pad(0.4), { maxZoom: 17 }); else map.setView(ps[0] || areaPos(a), 16); if (map.getZoom() < ZT) map.setZoom(ZT); },
   place() { ui.place = ui.place ? null : 'trap'; ui.sheet = null; ui.trap = null; if (ui.place && map && map.getZoom() < ZT) toast('地図を拡大してから、罠の場所をタップしてください'); },
   savetrap() { const s = ui.sheet, n = '', id = uid(); S.traps.push({ id: id, name: n, type: val('ttype'), area: val('tarea'), lat: s.lat, lon: s.lon, by: S.me, date: D(0), note: val('tnote') }); (S.checks[id] = {})[D(0)] = { o: 'set', by: S.me, with: companions(D(0)), at: Date.now(), hist: [] }; fixNames(); log('罠「' + S.traps[S.traps.length - 1].name + '」を設置'); ui.sheet = { k: 'trap', t: id }; ui.trap = id; if (map && map.getZoom() < ZT) ui.goto = { ll: [s.lat, s.lon], z: 16 }; },
