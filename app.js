@@ -154,7 +154,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-65';
+const VER = '12/28-66';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -187,8 +187,23 @@ function vPending() {
   return '<div class="pad"><h1>参加の許可を待っています</h1><p class="sub">「' + esc(S.me) + '」として登録しました。' + esc(S.season.name) + 'の代表や、許可を任された人が許可すると、アプリを使えるようになります。</p>' +
     (API ? '<div class="row"><button class="btn p" data-a="syncnow">更新</button></div></div>' : '<h2>試用のための切り替え</h2><p class="sub">本番では代表・副代表のスマホで許可します。試作版では、このボタンで許可されたことにして先へ進めます。</p><button class="btn p" data-a="approveme">許可されたことにして進む</button></div>');
 }
+// 日の出・日の入り（計算で出す。日本時間）
+function sunTimes(iso, lat, lon) {
+  const p = iso.split('-').map(Number), r = Math.PI / 180, N = Math.round((Date.UTC(p[0], p[1] - 1, p[2]) - Date.UTC(p[0], 0, 0)) / 864e5);
+  const g = 2 * Math.PI / 365 * (N - 1 + 0.5);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const c = (Math.cos(90.833 * r) - Math.sin(lat * r) * Math.sin(dec)) / (Math.cos(lat * r) * Math.cos(dec)); if (c > 1 || c < -1) return null;
+  const ha = Math.acos(c) / r, f = (m) => { m = Math.round(((m + 540) % 1440 + 1440) % 1440); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+  return { rise: f(720 - 4 * (lon + ha) - eq), set: f(720 - 4 * (lon - ha) - eq) };
+}
+function sunBox() {
+  const as = liveAreas(), pos = here ? [here.lat, here.lon] : as.length ? [as.reduce((p, a) => p + areaPos(a)[0], 0) / as.length, as.reduce((p, a) => p + areaPos(a)[1], 0) / as.length] : [35.3, 140.0];
+  const row = (n, lab) => { const t = sunTimes(D(n), pos[0], pos[1]); return t ? '<span style="color:#666">' + lab + '</span><span>日の出 <b>' + t.rise + '</b></span><span>日の入り <b>' + t.set + '</b></span>' : ''; };
+  return '<div style="border:1px solid #DDD;border-radius:12px;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 14px;font-size:15px">' + row(0, '今日') + row(1, '明日') + '<span class="note" style="grid-column:1/-1;margin:0;font-size:12px">' + (here ? '現在地' : as.length ? '罠場のあたり' : '千葉県南部') + 'での計算値（1〜2分の差が出ることがあります）</span></div>';
+}
 function vHome() {
-  let h = '<div class="pad"><div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p><h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
+  let h = '<div class="pad"><div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
   [[0, '今日'], [1, '明日']].forEach((p) => {
     const m = groupOfMe(D(p[0]));
     if (m && m.done) {
