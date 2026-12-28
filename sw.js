@@ -1,6 +1,6 @@
 // 画面の部品と、一度表示した（または保存した）地図を端末に残し、圏外でも開けるようにする
-const SHELL = 'shell-v1', TILES = 'tiles-v1';
-const FILES = ['./', 'index.html', 'app.css', 'app.js', 'leaflet.css', 'leaflet.js', 'manifest.webmanifest', 'icon.svg'];
+const SHELL = 'shell-v2', TILES = 'tiles-v1';
+const FILES = ['./', 'index.html', 'app.css', 'app.js', 'sync.js', 'config.js', 'leaflet.css', 'leaflet.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', (e) => {

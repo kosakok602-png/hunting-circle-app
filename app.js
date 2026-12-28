@@ -1,5 +1,5 @@
 // 狩猟サークルアプリ 試作版。入力はこの端末のブラウザ（localStorage）にだけ保存する。
-const KEY = 'hunting-circle-trial-v4';
+const KEY = API ? 'hunting-circle-live-v1' : 'hunting-circle-trial-v4';
 const D = (o = 0) => { const d = new Date(); d.setDate(d.getDate() + o); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const md = (k) => { const p = k.split('-'); return +p[1] + '/' + +p[2]; };
 const wd = (k) => '日月火水木金土'[new Date(k + 'T00:00:00').getDay()];
@@ -94,15 +94,19 @@ function seed() {
 
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
-if (!S || !S.members) S = seed();
+// スプレッドシートにつないだときは、見本を入れずに空から始める
+function blank() { const s = seed(); s.members = []; s.areas = []; s.traps = []; s.marks = []; s.routes = []; s.checks = {}; s.join = {}; s.assign = {}; s.log = []; s.archive = []; s.lists.forEach((l) => { l.items = []; }); s.season = { name: '今の猟期', start: D(0), end: D(60) }; return s; }
+if (!S || !S.members) S = API ? blank() : seed();
 if (!S.season) S.season = { start: D(-8), end: D(40) };
 if (!S.season.name) S.season.name = '今の猟期';
 if (!S.archive) S.archive = [];
 if (!S.marks) { S.marks = []; S.routes = []; S.markDefs = seed().markDefs; }
 if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
 S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
-function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; }); }
-const save = () => { fixNames(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 保存できない環境でも動かす */ } };
+function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
+  // 圏外で別々に付いて重なった番号は、後から設置したほうを振り直す
+  const seen = {}; S.traps.slice().sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1)).forEach((t) => { const k = t.area + '/' + t.no; if (seen[k]) { t.no = Math.max(0, ...S.traps.filter((x) => x.area === t.area).map((x) => x.no || 0)) + 1; const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; } seen[t.area + '/' + t.no] = 1; }); }
+const save = () => { fixNames(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 保存できない環境でも動かす */ } syncAfterSave(); };
 const log = (what) => { S.log.unshift({ t: Date.now(), by: S.me, what: what }); S.log = S.log.slice(0, 60); };
 
 const ui = { zoom: [1, 1], cz: 1, rpts: [], handover: false, ns: false, past: false, tab: 'home', area: null, pin: null, trap: null, sheet: null, place: null, sel: null, adate: D(0), list: 'todo', optEdit: false, hunt: false, toast: '', reset: false };
@@ -147,11 +151,11 @@ const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border
 function vOnboard() {
   return '<div class="pad"><h1>登録する</h1>' + NAME_WARN + '<h2 style="margin-top:0">メールアドレス</h2><p class="sub">本人確認用。ほかの人には見えません。</p><div class="row"><input class="inp" id="mail" type="email" inputmode="email" autocomplete="email" placeholder="例：name@example.com" aria-label="メールアドレス"></div>' +
     '<h2>ニックネーム</h2><p class="sub">ほかの人と同じ名前は使えません。</p><div class="row"><input class="inp" id="nick" maxlength="8" placeholder="例：たぬき" aria-label="ニックネーム"><button class="btn p" data-a="setme">登録する</button></div>' +
-    '<p class="note" style="margin-top:16px">登録後、代表などの許可で使えるようになります。<br>試作版：メールは送られず、保存もされません。</p></div>';
+    '<p class="note" style="margin-top:16px">登録後、代表などの許可で使えるようになります。' + (API ? '' : '<br>試作版：メールは送られず、保存もされません。') + '</p></div>';
 }
 function vPending() {
   return '<div class="pad"><h1>参加の許可を待っています</h1><p class="sub">「' + esc(S.me) + '」として登録しました。' + esc(S.season.name) + 'の代表や、許可を任された人が許可すると、アプリを使えるようになります。</p>' +
-    '<h2>試用のための切り替え</h2><p class="sub">本番では代表・副代表のスマホで許可します。試作版では、このボタンで許可されたことにして先へ進めます。</p><button class="btn p" data-a="approveme">許可されたことにして進む</button></div>';
+    (API ? '<div class="row"><button class="btn p" data-a="syncnow">更新</button></div></div>' : '<h2>試用のための切り替え</h2><p class="sub">本番では代表・副代表のスマホで許可します。試作版では、このボタンで許可されたことにして先へ進めます。</p><button class="btn p" data-a="approveme">許可されたことにして進む</button></div>');
 }
 function vHome() {
   let h = '<div class="pad"><div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p><h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
@@ -241,10 +245,10 @@ function vSet() {
   h += '<h2>役職</h2><p class="sub">役職を付けられるのは代表と副代表です。' + (lead ? '' : 'あなたは見るだけです。') + '役職を付けるときは、参加表で名前をタップします。</p>' + actives().filter((m) => m.role).map((m) => '<div class="row" style="min-height:48px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span>' + (m.role === '代表' || !lead ? '<span style="font-size:14px;font-weight:700">' + (esc(m.role) || '<span style="color:#888;font-weight:400">なし</span>') + '</span>' : '<select class="inp" style="flex:none;width:140px;height:40px" data-c="role" data-n="' + esc(m.name) + '" aria-label="' + esc(m.name) + 'の役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>') + '</div>').join('');
   if (lead) h += '<div class="row" style="margin-top:10px"><input class="inp" id="newrole" placeholder="役職を増やす（例：車両係）" aria-label="新しい役職"><button class="btn s" style="height:44px" data-a="addrole">追加</button></div>';
   if (rep) h += '<h2>代表を引き継ぐ</h2><p class="sub">代表は1人です。引き継ぐと、あなたは代表ではなくなります。</p>' + (ui.handover ? '<div class="row wrap"><button class="btn warn" data-a="hand2">' + esc(ui.handover) + ' に引き継ぐ</button><button class="btn" data-a="hand0">やめる</button></div>' : '<div class="row"><select class="inp" id="handto" aria-label="引き継ぐ相手">' + others.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="hand1">引き継ぐ</button></div>');
-  else h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
+  else if (!API) h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
   h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button></div>' +
     '<h2>変更の履歴</h2>' + (S.log.length ? S.log.slice(0, 20).map((l) => '<div class="log">' + new Date(l.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + esc(l.by) + '：' + esc(l.what) + '</div>').join('') : '<p class="sub">まだありません</p>') +
-    '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>') + '</div>';
+    (API ? '<h2>共有</h2><p class="sub">入力はスプレッドシートに保存され、全員に届きます。圏外のあいだはスマホにためて、つながると自動で送ります。' + (SY.out.length ? '未送信 ' + SY.out.length + '件。' : '') + '</p><button class="btn s" data-a="syncnow">今すぐ更新</button>' : '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>')) + '</div>';
   return h;
 }
 function vMap() {
@@ -383,7 +387,7 @@ function render() {
   const keep = {}; view.querySelectorAll('[data-keep]').forEach((e) => { keep[e.id] = [e.scrollLeft, e.scrollTop]; });
   const vTop = view.scrollTop, vTab = view.dataset.tab;
   $('toastbox').innerHTML = ui.toast ? '<div class="toast" role="status">' + esc(ui.toast) + '</div>' : '';
-  if (!S.me || member(S.me).pending) { view.innerHTML = S.me ? vPending() : vOnboard(); view.style.display = ''; $('mapbox').style.visibility = 'hidden'; $('mapui').innerHTML = ''; $('nav').style.display = 'none'; back(); return; }
+  const meM = S.me && member(S.me); if (!S.me || !meM || meM.pending) { view.innerHTML = API && SY.step === 'code' && !SY.token ? vCode() : !S.me ? vOnboard() : SY.status !== 'out' && (SY.status === 'pending' || (meM && meM.pending)) ? vPending() : vWait(); view.style.display = ''; $('mapbox').style.visibility = 'hidden'; $('mapui').innerHTML = ''; $('nav').style.display = 'none'; back(); return; }
   const V = { home: vHome, check: vCheck, join: vJoin, assign: vAssign, list: vLists, set: vSet };
   const tabs = [['home', 'ホーム'], ['map', '地図'], ['check', '見回り'], ['join', '参加'], ['list', 'リスト']];
   const cur = ui.tab === 'assign' ? 'join' : ui.tab === 'set' ? 'home' : ui.tab, isMap = ui.tab === 'map';
@@ -440,7 +444,7 @@ const act = {
   trialrep() { S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); member(S.me).role = '代表'; toast('試用のため、あなたを代表にしました'); },
   hand1() { if (!val('handto')) return; ui.handover = val('handto'); }, hand0() { ui.handover = false; },
   hand2() { const to = member(ui.handover); if (!to) return; member(S.me).role = ''; to.role = '代表'; log('代表を ' + to.name + ' に引き継いだ'); ui.handover = false; toast('代表を ' + to.name + ' に引き継ぎました'); },
-  setme() { const n = val('nick'), mail = val('mail'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('メールアドレスを正しく入れてください'); if (!n) return fail('ニックネームを入れてください'); if (S.members.some((m) => norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています。別の名前にしてください'); S.me = n; S.members.unshift({ name: n, role: '', attrs: {}, pending: true }); },
+  setme() { if (API) return syncRegister(); const n = val('nick'), mail = val('mail'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('メールアドレスを正しく入れてください'); if (!n) return fail('ニックネームを入れてください'); if (S.members.some((m) => norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています。別の名前にしてください'); S.me = n; S.members.unshift({ name: n, role: '', attrs: {}, pending: true }); },
   approveme() { delete member(S.me).pending; (S.join[D(0)] = S.join[D(0)] || {})[S.me] = true; toast('参加が許可されました'); },
   approve(el) { const m = member(el.dataset.n); delete m.pending; log(m.name + ' の参加を許可'); toast(m.name + ' の参加を許可しました'); },
   reject(el) { S.members = S.members.filter((m) => m.name !== el.dataset.n); log(el.dataset.n + ' の参加を断った'); },
@@ -520,3 +524,4 @@ document.addEventListener('dragover', (e) => { if (e.target.closest('[data-a="dr
 document.addEventListener('drop', (e) => { const g = e.target.closest('[data-a="drop"]'); if (!g || !ui.sel) return; e.preventDefault(); moveMember(ui.sel, g.dataset.g); save(); render(); });
 fixNames();
 render();
+if (API) syncInit();

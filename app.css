@@ -108,3 +108,4 @@ nav{z-index:1200}.sheet{z-index:1250}.toast{z-index:1300}
 #chk .tn{max-width:78px;font-size:13px}
 .jn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-decoration-color:#999;text-underline-offset:3px;min-height:40px;min-width:48px}
 .btn[disabled]{opacity:.35}
+#syncbar{position:fixed;left:8px;bottom:68px;z-index:900;background:#1A1A1A;color:#fff;font-size:12px;font-weight:700;padding:6px 10px;border-radius:14px}

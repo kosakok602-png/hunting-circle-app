@@ -1,0 +1,125 @@
+// 狩猟サークルアプリ：スプレッドシート側のスクリプト
+// 「会員」シート＝メールアドレスとニックネーム（アプリには出しません）
+// 「データ」シート＝アプリの中身（さわらないでください）
+// 「見回りチェック」「参加表」「リスト」＝アプリを持たない人が見るための表（自動で書き直されます）
+var NORM = function (s) { return String(s).normalize('NFKC').replace(/\s/g, '').toLowerCase().replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); }); };
+function sheet_(name, head) {
+  var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(name);
+  if (!s) { s = ss.insertSheet(name); s.getRange(1, 1, 1000, head.length).setNumberFormat('@'); s.appendRow(head); }
+  return s;
+}
+function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function doGet() { return out_({ ok: true }); }
+function doPost(e) {
+  var lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try { var q = JSON.parse(e.postData.contents); return out_(API_[q.a] ? API_[q.a](q) : { err: '不明な操作です' }); }
+  catch (err) { return out_({ err: String(err) }); }
+  finally { lock.releaseLock(); }
+}
+var MH = ['メール', 'ニックネーム', '確認コード', '合言葉', '失敗回数', '登録日時'], DH = ['key', 'json', 't', 'by', 'rev'];
+function members_() { var s = sheet_('会員', MH); return { s: s, v: s.getDataRange().getValues() }; }
+function data_() {
+  var s = sheet_('データ', DH), v = s.getDataRange().getValues(), idx = {}, rev = 0;
+  for (var i = 1; i < v.length; i++) { v[i][1] = v[i][1] === true ? 'true' : String(v[i][1]); v[i][2] = Number(v[i][2]) || 0; v[i][4] = Number(v[i][4]) || 0; idx[v[i][0]] = i; if (v[i][4] > rev) rev = v[i][4]; }
+  return { s: s, v: v, idx: idx, rev: rev };
+}
+function put_(d, k, json, t, by) {
+  var i = d.idx[k];
+  if (i !== undefined) { if (d.v[i][2] > t) return false; d.v[i] = [k, json, t, by, ++d.rev]; }
+  else { d.v.push([k, json, t, by, ++d.rev]); d.idx[k] = d.v.length - 1; }
+  return true;
+}
+function flush_(d) { d.s.getRange(1, 1, d.v.length, 2).setNumberFormat('@'); d.s.getRange(1, 1, d.v.length, 5).setValues(d.v); }
+function get_(d, k) { var i = d.idx[k]; return i === undefined || !d.v[i][1] ? null : JSON.parse(d.v[i][1]); }
+
+var API_ = {
+  // 登録：確認コードをメールで送る
+  register: function (q) {
+    var email = String(q.email || '').trim().toLowerCase(), nick = String(q.nick || '').trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { err: 'メールアドレスを正しく入れてください' };
+    var m = members_(), row = -1, i;
+    for (i = 1; i < m.v.length; i++) if (String(m.v[i][0]).toLowerCase() === email) row = i;
+    if (row > 0 && m.v[row][3]) nick = String(m.v[row][1]);   // 登録済みの人は、同じ名前で入り直す
+    else {
+      if (!nick || nick.length > 8 || nick.indexOf('/') >= 0) return { err: 'ニックネームは8文字までで入れてください' };
+      for (i = 1; i < m.v.length; i++) if (i !== row && NORM(m.v[i][1]) === NORM(nick)) return { err: 'その名前はほかの人が使っています。別の名前にしてください' };
+    }
+    var code = String(Math.floor(100000 + Math.random() * 900000));
+    var line = [email, nick, code, row > 0 ? m.v[row][3] : '', 0, new Date().toISOString()];
+    if (row > 0) m.s.getRange(row + 1, 1, 1, 6).setValues([line]); else m.s.appendRow(line);
+    MailApp.sendEmail(email, '【狩猟サークルアプリ】確認コード', '確認コード： ' + code + '\n\nアプリの画面にこの数字を入れてください。\n心当たりがない場合は、このメールを捨ててください。');
+    return { ok: true, nick: nick };
+  },
+  // 確認コードの照合
+  verify: function (q) {
+    var email = String(q.email || '').trim().toLowerCase(), m = members_(), row = -1, i;
+    for (i = 1; i < m.v.length; i++) if (String(m.v[i][0]).toLowerCase() === email) row = i;
+    if (row < 0 || !m.v[row][2]) return { err: '先に登録してください' };
+    if (Number(m.v[row][4]) >= 5) return { err: '間違いが続きました。登録からやり直してください' };
+    if (String(m.v[row][2]) !== String(q.code || '').trim()) { m.s.getRange(row + 1, 5).setValue(Number(m.v[row][4]) + 1); return { err: '確認コードが違います' }; }
+    var token = Utilities.getUuid() + Utilities.getUuid(), nick = String(m.v[row][1]);
+    m.s.getRange(row + 1, 3, 1, 3).setValues([['', token, 0]]);
+    var d = data_();
+    if (!get_(d, 'members/' + nick)) {
+      var first = true; for (var k in d.idx) if (k.indexOf('members/') === 0) { var x = get_(d, k); if (x && !x.pending) first = false; }
+      var me = { name: nick, role: first ? '代表' : '', attrs: {} }; if (!first) me.pending = true;   // 最初の1人が代表になる
+      put_(d, 'members/' + nick, JSON.stringify(me), Date.now(), nick); flush_(d);
+    }
+    return { token: token, nick: nick };
+  },
+  // 送受信：ためてあった変更を受け取り、前回より後に変わったものを返す
+  sync: function (q) {
+    var m = members_(), nick = '', i;
+    for (i = 1; i < m.v.length; i++) if (q.token && String(m.v[i][3]) === String(q.token)) nick = String(m.v[i][1]);
+    if (!nick) return { err: 'auth' };
+    var d = data_(), me = get_(d, 'members/' + nick);
+    if (!me) return { out: true };
+    if (me.pending) return { pending: true };
+    var now = Date.now(), n = 0, ops = q.ops || [];
+    for (i = 0; i < ops.length; i++) { var o = ops[i]; if (typeof o.k !== 'string' || !o.k) continue; if (put_(d, o.k, o.v == null ? '' : String(o.v), Math.min(Number(o.t) || now, now + 60000), nick)) n++; }
+    if (n) { flush_(d); try { views_(d); } catch (err) { /* 表の書き直しに失敗しても、データは保存済み */ } }
+    var since = Number(q.since) || 0, recs = [];
+    for (i = 1; i < d.v.length; i++) if (d.v[i][4] > since) recs.push({ k: d.v[i][0], v: d.v[i][1] || null });
+    return { rev: d.rev, recs: recs };
+  }
+};
+
+// アプリを持たない人が見るための表を書き直す
+function views_(d) {
+  var P = {}, k; for (k in d.idx) { var x = get_(d, k); if (x !== null) P[k] = x; }
+  var pick = function (pre) { var a = []; for (var k in P) if (k.indexOf(pre) === 0) a.push([k.slice(pre.length), P[k]]); a.sort(function (x, y) { return x[0] < y[0] ? -1 : 1; }); return a; };
+  var write = function (name, rows, bg) {
+    var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(name) || ss.insertSheet(name); s.clear();
+    var w = 0, i; for (i = 0; i < rows.length; i++) w = Math.max(w, rows[i].length);
+    for (i = 0; i < rows.length; i++) { while (rows[i].length < w) rows[i].push(''); if (bg) while (bg[i].length < w) bg[i].push(null); }
+    var r = s.getRange(1, 1, rows.length, w); r.setNumberFormat('@'); r.setValues(rows); if (bg) r.setBackgrounds(bg);
+  };
+  var opts = {}, types = {}, areas = {};
+  (P['cfg/opts'] || []).forEach(function (o) { opts[o.id] = o; }); (P['cfg/types'] || []).forEach(function (t) { types[t.id] = t.label; });
+  pick('areas/').forEach(function (a) { areas[a[0]] = a[1].name; });
+  // 見回りチェック
+  var checks = pick('checks/'), dates = {}, byTrap = {};
+  checks.forEach(function (c) { var p = c[0].split('/'); dates[p[1]] = 1; (byTrap[p[0]] = byTrap[p[0]] || {})[p[1]] = c[1]; });
+  var ds = Object.keys(dates).sort(), rows = [['わなの名前', '罠場', 'わなの種類', '設置日', '設置者', 'その他'].concat(ds.map(function (x) { return x.slice(5).replace('-', '/'); }))], bg = [rows[0].map(function () { return '#EEEEEE'; })];
+  var traps = pick('traps/').map(function (t) { return t[1]; }); traps.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  traps.forEach(function (t) {
+    var r = [t.name, areas[t.area] || '', types[t.type] || '', t.date || '', t.by || '', (t.gone ? '（' + t.gone + ' に外した）' : '') + (t.note || '')], b = [null, null, null, null, null, null];
+    ds.forEach(function (x) { var c = (byTrap[t.id] || {})[x], o = c && opts[c.o]; r.push(o ? o.label : (t.gone && x >= t.gone ? '見回り不要' : '')); b.push(o ? o.color : null); });
+    rows.push(r); bg.push(b);
+  });
+  write('見回りチェック', rows, bg);
+  // 参加表
+  var mem = pick('members/').map(function (x) { return x[1]; }).filter(function (x) { return !x.pending; }), join = {};
+  pick('join/').forEach(function (j) { var p = j[0].split('/'); (join[p[0]] = join[p[0]] || {})[p.slice(1).join('/')] = 1; });
+  rows = [['日付', '人数'].concat(mem.map(function (x) { return x.name; }))]; bg = [rows[0].map(function () { return '#EEEEEE'; })];
+  Object.keys(join).sort().forEach(function (x) {
+    var r = [x.slice(5).replace('-', '/'), 0], b = [null, null];
+    mem.forEach(function (p) { var on = join[x][p.name]; if (on) r[1]++; r.push(on ? '○' : ''); b.push(on ? (p.attrs && p.attrs.car ? '#E6B8AF' : p.attrs && p.attrs.license ? '#FFE599' : null) : null); });
+    r[1] = String(r[1]); rows.push(r); bg.push(b);
+  });
+  write('参加表', rows, bg);
+  // リスト
+  rows = [['リスト', '内容', '済', '追加した人']];
+  pick('lists/').forEach(function (l) { pick('items/' + l[0] + '/').forEach(function (it) { rows.push([l[1].name, it[1].text || '', it[1].done ? '済' : '', it[1].by || '']); }); });
+  write('リスト', rows, null);
+}
