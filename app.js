@@ -148,7 +148,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-18';
+const VER = '12/28-19';
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function browserNote() {
@@ -306,7 +306,7 @@ const icon = (html) => L.divIcon({ className: 'mk0', html: html, iconSize: [0, 0
 function drawMap() {
   if (!map) return; layer.clearLayers();
   const go = (f) => () => { f(); save(); render(); };
-  const dm = (m) => { const d = markDef(m.kind); L.marker([m.lat, m.lon], { icon: icon('<button class="sym s mark' + (m.kind === 'warn' ? ' dia' : '') + '" aria-label="' + esc(d.label) + '"><span>' + esc(d.ch) + '</span></button>' + (m.note ? '<span class="lab">' + esc(m.note) + '</span>' : '')) }).on('click', go(() => { ui.sheet = { k: 'mark', m: m.id }; })).addTo(layer); };
+  const dm = (m) => { const d = markDef(m.kind); L.marker([m.lat, m.lon], { icon: icon('<button class="sym s mark' + (m.kind === 'warn' ? ' dia' : '') + '"' + (m.color ? ' style="background:' + m.color + ';color:' + (m.color === '#F2C94C' ? '#1A1A1A' : '#fff') + '"' : '') + ' aria-label="' + esc(d.label) + '"><span>' + esc(d.ch) + '</span></button>' + (m.note ? '<span class="lab">' + esc(m.note) + '</span>' : '')) }).on('click', go(() => { ui.sheet = { k: 'mark', m: m.id }; })).addTo(layer); };
   if (map.getZoom() < ZT) {
     S.marks.filter((m) => m.kind === 'base').forEach(dm);
     liveAreas().forEach((a) => L.marker(areaPos(a), { icon: icon('<button class="pin' + (ui.pin === a.id ? ' on' : '') + '" aria-label="' + esc(a.name) + '">' + liveTraps(a.id).length + '</button><span class="lab" style="transform:translate(-50%,26px)">' + esc(a.name) + '</span>') }).on('click', go(() => { ui.pin = a.id; ui.sheet = { k: 'pin', a: a.id }; })).addTo(layer));
@@ -391,11 +391,11 @@ function vSheet() {
       '<b style="font-size:14px">そのほか</b><div class="row wrap"><button class="btn s" data-a="areas">罠場を編集</button>' + (S.archive.length ? '<button class="btn s' + (ui.past ? ' p' : '') + '" data-a="past">前期の罠を' + (ui.past ? '隠す' : '表示') + '</button>' : '') + '<a class="btn s" href="' + HUNT_MAP + '" target="_blank" rel="noopener">千葉県の狩猟マップ ›</a></div>';
   }
   if (s.k === 'newmark') {
-    return hd(esc(markDef(s.kind).label) + 'を置く') + '<div class="row"><input class="inp" id="mnote" maxlength="20" placeholder="ひとこと（例：分岐を左、2台まで）" aria-label="ひとこと"></div><p class="note"><b style="color:#B3261E">⚠ 実名は書かない</b></p><button class="btn p" data-a="savemark">この場所に置く</button>';
+    return hd(esc(markDef(s.kind).label) + 'を置く') + '<div class="row"><input class="inp" id="mnote" maxlength="20" placeholder="ひとこと（例：分岐を左、2台まで）" aria-label="ひとこと"></div><div class="row" style="justify-content:space-between"><span style="font-size:14px">色</span>' + swatches(ui.mcol, 'mcol') + '</div><p class="note"><b style="color:#B3261E">⚠ 実名は書かない</b></p><button class="btn p" data-a="savemark">この場所に置く</button>';
   }
   if (s.k === 'mark') {
     const m = S.marks.find((x) => x.id === s.m);
-    return hd(esc(markDef(m.kind).label)) + '<div class="kv"><span>ひとこと</span><span>' + (esc(m.note) || 'なし') + '</span><span>置いた人</span><span>' + esc(m.by) + '</span></div><div class="g2"><a class="btn p" href="' + gmap([m.lat, m.lon]) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn warn" data-a="delmark" data-v="' + m.id + '">この記号を消す</button></div>';
+    return hd(esc(markDef(m.kind).label)) + '<div class="kv"><span>ひとこと</span><span>' + (esc(m.note) || 'なし') + '</span><span>置いた人</span><span>' + esc(m.by) + '</span></div><div class="row" style="justify-content:space-between"><span style="font-size:14px">色</span>' + swatches(m.color, 'markcol', m.id) + '</div><div class="g2"><a class="btn p" href="' + gmap([m.lat, m.lon]) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn warn" data-a="delmark" data-v="' + m.id + '">この記号を消す</button></div>';
   }
   if (s.k === 'route') {
     const r = S.routes.find((x) => x.id === s.r);
@@ -470,9 +470,9 @@ const act = {
   approver(el) { const m = member(el.dataset.n); m.approver = !m.approver; log(m.name + (m.approver ? ' に参加の許可を任せた' : ' の参加の許可を取り消し')); toast(m.name + (m.approver ? ' が参加を許可できるようになりました' : ' は参加を許可できなくなりました')); },
   minfo(el) { ui.sheet = { k: 'member', n: el.dataset.n }; },
   menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; },
-  markplace(el) { ui.place = { mark: el.dataset.v }; ui.sheet = null; if (here) toast('地図をタップするか、上の「現在地に置く」を押してください'); else if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください。今いる場所に置くときは、先に「現在地」を押します'); },
+  markplace(el) { ui.place = { mark: el.dataset.v }; ui.sheet = null; if (here) { /* 上に「現在地に置く」が出る */ } else if (map && map.getZoom() < ZT) toast('地図を拡大してから、置く場所をタップしてください。今いる場所に置くときは、先に「現在地」を押します'); },
   addmarkdef() { const n = val('newmarkdef'); if (!n) return; S.markDefs.push({ id: uid(), label: n, ch: n.slice(0, 1) }); log('地図記号「' + n + '」を追加'); },
-  savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), by: S.me }); log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
+  savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), color: ui.mcol || '', by: S.me }); ui.mcol = ''; log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
   delmark(el) { S.marks = S.marks.filter((m) => m.id !== el.dataset.v); log('地図記号を消した'); ui.sheet = null; },
   routestart() { ui.place = 'route'; ui.rpts = []; ui.sheet = null; if (map && map.getZoom() < ZT) toast('地図を拡大してから、道筋の点を順にタップしてください'); },
   routeundo() { ui.rpts.pop(); },
@@ -519,6 +519,8 @@ const act = {
   fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + (i.at ? ' ' + md(i.at) : '') + ((i.votes || []).length ? ' ・ 私も' + i.votes.length + '人' : '') + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
   update() { toast('最新版を取りに行きます…'); const go = () => { location.href = location.pathname + '?v=' + Date.now(); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); },
   lochelp() { ui.sheet = { k: 'lochelp' }; },
+  mcol(el) { ui.mcol = el.dataset.v; ui.keep = true; },
+  markcol(el) { const m = S.marks.find((x) => x.id === el.dataset.id); m.color = el.dataset.v; },
   jall() { ui.jall = !ui.jall; },
   logmode(el) { ui.login = !!el.dataset.v; ui.keep = true; },
   attredit() { ui.attrEdit = !ui.attrEdit; ui.attrDel = null; },
