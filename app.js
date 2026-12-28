@@ -182,7 +182,7 @@ function itemsHtml(L) {
 const addRow = (lid, ph) => '<div class="row" style="margin-top:12px"><input class="inp" id="add_' + lid + '" placeholder="' + ph + '" aria-label="' + ph + '"><button class="btn p s" style="height:44px" data-a="additem" data-l="' + lid + '">追加</button></div>';
 function vLists() {
   const L = S.lists.find((l) => l.id === ui.list) || S.lists[0];
-  return '<div class="pad"><h1>リスト</h1><div class="seg">' + S.lists.map((l) => '<button class="chip' + (l.id === L.id ? ' on' : '') + '" data-a="list" data-v="' + l.id + '">' + esc(l.name) + '</button>').join('') + '</div>' + (L.id === 'fb' ? '<p class="sub">使いにくい所、ほしい機能、直してほしい所を書いてください。誰が書いたかは名前で残ります。対応したものにはチェックを付けます。</p>' : '') + itemsHtml(L) + addRow(L.id, L.id === 'fb' ? '要望を書く' : esc(L.name) + 'に追加') +
+  return '<div class="pad"><h1>リスト</h1><div class="seg">' + S.lists.map((l) => '<button class="chip' + (l.id === L.id ? ' on' : '') + '" data-a="list" data-v="' + l.id + '">' + esc(l.name) + '</button>').join('') + '</div>' + (L.id === 'fb' ? '<p class="sub">使いにくい所、ほしい機能、直してほしい所を書いてください。誰が書いたかは名前で残ります。対応したものにはチェックを付けます。</p>' + '<button class="btn s" style="margin-bottom:8px" data-a="fbcopy">要望をまとめてコピー</button>' : '') + itemsHtml(L) + addRow(L.id, L.id === 'fb' ? '要望を書く' : esc(L.name) + 'に追加') +
     '<h2>リストの種類を増やす</h2><div class="row"><input class="inp" id="newlist" placeholder="例：持ち物" aria-label="新しいリストの名前"><button class="btn s" style="height:44px" data-a="addlist">追加</button></div></div>';
 }
 const chkRight = () => setTimeout(() => { const c = document.getElementById('chk'); if (c) c.scrollLeft = c.scrollWidth; }, 0);
@@ -354,6 +354,7 @@ function vSheet() {
     let n = 1; while (S.traps.some((t) => t.name === S.me + '罠' + n)) n++;
     return hd('罠を設置') + '<div class="row"><select class="inp" id="tarea" aria-label="罠場">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (a.id === nearArea(s.lat, s.lon) ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div><div class="row"><select class="inp" id="ttype" aria-label="罠の種類">' + S.types.map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select></div><div class="row"><input class="inp" id="tnote" placeholder="メモ（目印など）" aria-label="メモ"></div><p class="note"><b style="color:#B3261E">⚠ メモに実名は書かない</b><br>名前は「罠場名-番号」で自動で付きます。<br>設置者は「' + esc(S.me) + '」、設置日は今日で記録し、見回り表の今日のマスに「設置」が入ります。</p><button class="btn p" data-a="savetrap">この場所に設置する</button>';
   }
+  if (s.k === 'text') return hd('要望（長押しでコピー）') + '<textarea class="inp" style="height:200px;padding:10px" readonly>' + esc(s.t) + '</textarea>';
   if (s.k === 'member') {
     const m = member(s.n), at = S.attrDefs.filter((a) => m.attrs[a.id]).map((a) => a.label);
     return hd(esc(m.name)) + '<div class="kv"><span>役職</span><span>' + (esc(m.role) || 'なし') + '</span><span>情報</span><span>' + (at.length ? esc(at.join('、')) : 'なし') + '</span><span>参加の許可</span><span>' + (canApprove(m) ? 'できる' : 'できない') + '</span></div>' + (isRep() && m.role !== '代表' && m.role !== '副代表' ? '<button class="btn s' + (m.approver ? '' : ' p') + '" data-a="approver" data-n="' + esc(m.name) + '">' + (m.approver ? '参加の許可を任せるのをやめる' : '参加の許可を任せる') + '</button>' : '') + (isLead() && m.role !== '代表' ? '<div class="row"><span style="font-size:14px">役職を付ける</span><select class="inp" data-c="role" data-n="' + esc(m.name) + '" aria-label="役職"><option value="">なし</option>' + S.roles.filter((r) => r !== '代表').map((r) => '<option' + (m.role === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></div>' : '');
@@ -487,6 +488,7 @@ const act = {
   tocheck(el) { ui.tab = 'check'; ui.sheet = { k: 'cell', t: el.dataset.t, d: D(0) }; ui.trap = null; },
   join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
   attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
+  fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
   logmode(el) { ui.login = !!el.dataset.v; ui.keep = true; },
   attredit() { ui.attrEdit = !ui.attrEdit; ui.attrDel = null; },
   newcol(el) { ui.newcol = el.dataset.v; ui.keep = true; },
