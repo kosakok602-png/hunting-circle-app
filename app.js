@@ -200,6 +200,14 @@ function vCheck() {
   });
   return h + '</table></div><button class="btn s" style="margin-top:12px" data-a="tab" data-v="map">＋ 罠を追加（地図で設置）</button></div>';
 }
+const COLS = [['', '白'], ['#C0392B', '赤'], ['#F2C94C', '黄'], ['#2F8F5B', '緑'], ['#1F5FA8', '青'], ['#8E44AD', '紫']];
+const swatches = (cur, a, id) => '<span class="row" style="gap:6px">' + COLS.map((c) => '<button class="swc' + ((cur || '') === c[0] ? ' on' : '') + '" style="background:' + (c[0] || '#fff') + '" data-a="' + a + '" data-v="' + c[0] + '"' + (id ? ' data-id="' + id + '"' : '') + ' aria-label="' + c[1] + '"></button>').join('') + '</span>';
+function attrEditor() {
+  if (!ui.attrEdit) return '<button class="btn s" style="margin-top:10px" data-a="attredit">項目を増やす・消す</button>';
+  return '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:10px;display:flex;flex-direction:column;gap:10px"><b>項目を増やす・消す</b><p class="note" style="margin:0">色を付けた項目は、参加表のマスがその色になります（上にある項目が優先）。白は色なしです。</p>' +
+    S.attrDefs.map((a) => '<div style="border-bottom:1px solid #DDD;padding-bottom:10px;display:flex;flex-direction:column;gap:6px"><div class="row" style="justify-content:space-between"><span style="font-weight:700">' + esc(a.label) + '</span>' + (ui.attrDel === a.id ? '<span class="row" style="gap:6px"><button class="btn s warn" data-a="delattr" data-v="' + a.id + '">本当に消す</button><button class="btn s" data-a="delattr0">やめる</button></span>' : '<button class="btn s" data-a="delattr1" data-v="' + a.id + '">消す</button>') + '</div>' + swatches(a.color, 'attrcol', a.id) + '</div>').join('') +
+    '<div class="row"><input class="inp" id="newattr" maxlength="14" placeholder="新しい項目（例：チェーンソーを使える）" aria-label="新しい項目"></div><div class="row" style="justify-content:space-between">' + swatches(ui.newcol, 'newcol') + '<button class="btn p s" style="height:44px" data-a="addattr">追加</button></div><button class="btn s" data-a="attredit">編集を終わる</button></div>';
+}
 function vJoin() {
   const days = [-1, 0, 1, 2, 3, 4, 5].map(D).filter(inSeason), me = member(S.me);
   const ms = [me].concat(actives().filter((m) => m !== me));
@@ -213,7 +221,7 @@ function vJoin() {
     }).join('') + '</tr>';
   });
   h += '</table></div>' + (days.length ? '' : '<p class="sub">猟期の外のため、参加を入れられる日がありません。</p>') + '<h2>自分の情報（いつもの設定）</h2><p class="sub">参加を入れると、この内容がそのまま使われます。</p>' + S.attrDefs.map((a) => '<button class="tog" data-a="attr" data-v="' + a.id + '"><span>' + esc(a.label) + '</span><span class="sw' + (me.attrs[a.id] ? ' on' : '') + '"></span></button>').join('') +
-    '<div class="row" style="margin-top:10px"><input class="inp" id="newattr" placeholder="項目を増やす（例：チェーンソーを使える）" aria-label="新しい項目"><button class="btn s" style="height:44px" data-a="addattr">追加</button></div>' +
+    attrEditor() +
     '<button class="btn p w" style="margin-top:16px" data-a="tab" data-v="assign">振り分けへ</button></div>';
   return h;
 }
@@ -476,7 +484,12 @@ const act = {
   tocheck(el) { ui.tab = 'check'; ui.sheet = { k: 'cell', t: el.dataset.t, d: D(0) }; ui.trap = null; },
   join(el) { if (!inSeason(el.dataset.d)) return fail('猟期の外の日です'); const j = S.join[el.dataset.d] = S.join[el.dataset.d] || {}; j[el.dataset.n] = !j[el.dataset.n]; },
   attr(el) { const m = member(S.me); m.attrs[el.dataset.v] = !m.attrs[el.dataset.v]; },
-  addattr() { const n = val('newattr'); if (!n) return; S.attrDefs.push({ id: uid(), label: n, mark: n.slice(0, 1), color: '' }); log('人の情報の項目「' + n + '」を追加'); },
+  attredit() { ui.attrEdit = !ui.attrEdit; ui.attrDel = null; },
+  newcol(el) { ui.newcol = el.dataset.v; ui.keep = true; },
+  attrcol(el) { const a = S.attrDefs.find((x) => x.id === el.dataset.id); a.color = el.dataset.v; log('項目「' + a.label + '」の色を変更'); ui.keep = true; },
+  delattr1(el) { ui.attrDel = el.dataset.v; ui.keep = true; }, delattr0() { ui.attrDel = null; ui.keep = true; },
+  delattr(el) { const a = S.attrDefs.find((x) => x.id === el.dataset.v); S.attrDefs = S.attrDefs.filter((x) => x !== a); ui.attrDel = null; log('項目「' + a.label + '」を消した'); },
+  addattr() { const n = val('newattr'); if (!n) return fail('項目の名前を入れてください'); S.attrDefs.push({ id: uid(), label: n, mark: n.slice(0, 1), color: ui.newcol || '' }); ui.newcol = ''; log('人の情報の項目「' + n + '」を追加'); },
   adate(el) { ui.adate = el.dataset.v; ui.sel = null; },
   pick(el) { ui.sel = ui.sel === el.dataset.n ? null : el.dataset.n; },
   drop(el) { if (ui.sel) { moveMember(ui.sel, el.dataset.g); getAssign(ui.adate); } },
