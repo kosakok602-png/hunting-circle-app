@@ -148,7 +148,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-14';
+const VER = '12/28-15';
 const verLine = () => '<p class="note" style="margin-top:24px">版 ' + VER + ' ・ <button data-a="update" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline">最新版に更新する</button></p>';
 const NAME_WARN = '<div role="alert" style="background:#B3261E;color:#fff;border-radius:10px;padding:14px 16px;margin:0 0 16px"><div style="font-size:22px;font-weight:800;line-height:1.3">⚠ 実名は書かない</div><div style="font-size:15px;font-weight:700;margin-top:4px">ニックネームだけ。漏れても個人が分からないように。</div></div>';
 function browserNote() {
@@ -218,9 +218,10 @@ function attrEditor() {
     '<div class="row"><input class="inp" id="newattr" maxlength="14" placeholder="新しい項目（例：チェーンソーを使える）" aria-label="新しい項目"></div><div class="row" style="justify-content:space-between">' + swatches(ui.newcol, 'newcol') + '<button class="btn p s" style="height:44px" data-a="addattr">追加</button></div><button class="btn s" data-a="attredit">編集を終わる</button></div>';
 }
 function vJoin() {
-  const days = [-1, 0, 1, 2, 3, 4, 5].map(D).filter(inSeason), me = member(S.me);
+  const allDays = () => { const a = [], e = new Date(S.season.end + 'T00:00:00'); for (let d = new Date(S.season.start + 'T00:00:00'), n = 0; d <= e && n < 200; d.setDate(d.getDate() + 1), n++) a.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); return a; };
+  const days = ui.jall ? allDays() : [-1, 0, 1, 2, 3, 4, 5].map(D).filter(inSeason), me = member(S.me);
   const ms = [me].concat(actives().filter((m) => m !== me));
-  let h = '<div class="pad"><h1>参加表</h1><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="sx"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
+  let h = '<div class="pad"><h1>参加表</h1><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="sub" style="margin:0">' + (ui.jall ? '猟期のすべての日（' + md(S.season.start) + '〜' + md(S.season.end) + '）' : '昨日から1週間') + '</span><button class="btn s" data-a="jall">' + (ui.jall ? '1週間の表示に戻す' : 'すべての期間を表示') + '</button></div><div class="sx"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
     ms.map((m) => '<th class="jh' + (m === me ? ' me' : '') + '">' + '<button class="jn" data-a="minfo" data-n="' + esc(m.name) + '">' + esc(m.name) + '</button></th>').join('') + '</tr>';
   days.forEach((d) => {
     const j = S.join[d] || {}, n = Object.keys(j).filter((k) => j[k] && member(k) && !member(k).pending).length;
@@ -508,6 +509,7 @@ const act = {
   fbcopy() { const l = S.lists.find((x) => x.id === 'fb'), t = l.items.map((i) => (i.done ? '[済] ' : '[未] ') + i.text + '（' + i.by + '）').join('\n') || '（要望はまだありません）'; const ok = () => toast('コピーしました。貼り付けて送れます'); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => { ok(); render(); }, () => { ui.sheet = { k: 'text', t: t }; render(); }); else ui.sheet = { k: 'text', t: t }; },
   update() { toast('最新版を取りに行きます…'); const go = () => { location.href = location.pathname + '?v=' + Date.now(); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); },
   lochelp() { ui.sheet = { k: 'lochelp' }; },
+  jall() { ui.jall = !ui.jall; },
   logmode(el) { ui.login = !!el.dataset.v; ui.keep = true; },
   attredit() { ui.attrEdit = !ui.attrEdit; ui.attrDel = null; },
   newcol(el) { ui.newcol = el.dataset.v; ui.keep = true; },
