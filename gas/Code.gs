@@ -22,6 +22,8 @@ function doPost(e) {
   catch (err) { return out_({ err: String(err) }); }
   finally { lock.releaseLock(); }
 }
+// Googleマップのリンクを調べる許可を出すためのもの。編集画面でこれを選んで「実行」を押すと、許可の画面が出ます（1回だけ）。
+function allowLinks() { UrlFetchApp.fetch('https://www.google.com/generate_204', { muteHttpExceptions: true }); Logger.log('許可できました。アプリでもう一度リンクを試してください。'); }
 // 開発の担当が要望を読むための窓口。ふだんは閉じていて、アプリの設定で「要望を開発担当に見せる」を押してから1時間だけ開く。
 // 返すのは、要望の文・日付・「私も」の人数・対応済みかだけ（名前やメールは返さない）
 function doGet(e) {
