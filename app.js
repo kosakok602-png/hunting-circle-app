@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-34';
+const VER = '12/28-35';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -459,6 +459,7 @@ function vSheet() {
   if (s.k === 'find') {
     return hd('住所・リンクで場所を探す') + '<p class="note" style="margin:0">住所や施設名、Googleマップの共有リンク、座標（例：35.2075, 140.0325）のどれかを入れます。</p><div class="row"><input class="inp" id="findq" value="' + esc(s.q || '') + '" placeholder="住所 ／ Googleマップのリンク" aria-label="住所またはリンク"><button class="btn p" style="height:44px" data-a="findgo">探す</button></div><div class="row wrap"><button class="btn s" data-a="findpaste">コピーしたものを貼り付けて探す</button><a class="btn s" style="text-decoration:none;display:inline-flex;align-items:center" href="https://www.google.com/maps" target="_blank" rel="noopener">Googleマップを開く ›</a></div>' +
       (s.busy ? '<p class="note">探しています…</p>' : '') + (s.msg ? '<p style="white-space:pre-line;background:#FCE8E6;color:#8C1D18;border-radius:10px;padding:12px;font-size:15px;font-weight:700;line-height:1.6;margin:0">' + esc(s.msg) + '</p>' : '') +
+      (s.info && (s.res || []).length ? '<p style="background:#F1F1F1;border-radius:10px;padding:10px;font-size:14px;line-height:1.6;margin:0">' + esc(s.info) + '</p>' : '') +
       (s.res || []).map((r, i) => '<button class="item" data-a="findpick" data-i="' + i + '"><span class="box">›</span><span><span class="t">' + esc(r.title) + '</span><br><span class="m">' + r.lat.toFixed(5) + ', ' + r.lon.toFixed(5) + '</span></span></button>').join('') +
       '<p class="note" style="margin:0">Googleマップでは、場所を長押し →「共有」→「コピー」でリンクを取れます。住所の検索には国土地理院の検索を使います。</p>';
   }
@@ -597,7 +598,7 @@ const act = {
   fbclose() { S.fbOpen = 0; toast('閉じました'); },
   findloc() { ui.toast = ''; ui.sheet = { k: 'find', pl: ui.place, res: [] }; },
   findgo() {
-    const s = ui.sheet, q = val('findq'); if (!q) return; s.q = q; s.res = []; s.msg = ''; s.busy = true;
+    const s = ui.sheet, q = val('findq'); if (!q) return; s.q = q; s.res = []; s.msg = ''; s.info = ''; s.busy = true;
     const done = (res, msg) => { if (ui.sheet !== s) return; s.busy = false; s.res = res || []; s.msg = s.res.length ? '' : (msg || '見つかりませんでした。書き方を変えて試してください'); if (s.res.length === 1 && s.res[0].exact) return pickLoc(s.res[0]); render(); };
     const c = coordsIn(q);
     if (c) return done([{ title: '指定した場所', lat: c[0], lon: c[1], exact: true }]);
@@ -605,10 +606,13 @@ const act = {
     if (u) {
       if (!/^https:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)\//.test(u)) return done([], 'Googleマップのリンクを入れてください');
       if (!API || !SY.token) return done([], 'このリンクからは場所を読み取れませんでした。座標か住所を入れてください');
-      api({ a: 'resolve', token: SY.token, url: u }).then((r) => { const k = r.lat ? [r.lat, r.lon] : coordsIn(r.url || ''); done(k ? [{ title: 'Googleマップの場所', lat: +k[0], lon: +k[1], exact: true }] : [], r.err === '不明な操作です' ? 'このリンク（短い形）は、まだ読み取れません。スプレッドシート側のスクリプトの更新が必要です。\n\n今すぐ使う方法：Googleマップで場所を長押し → 画面に出る数字（例：35.2075, 140.0325）をタップしてコピー → ここに貼り付けます。' : 'このリンクからは場所を読み取れませんでした。座標か住所を入れてください'); }).catch(() => done([], '電波のよい所でもう一度試してください'));
+      api({ a: 'resolve', token: SY.token, url: u }).then((r) => { const k = coordsIn(r.url || '');   // ページの中身から拾った座標は見る人の地域になることがあるので使わない
+        const words = k ? [] : placeWords(r.url || '');
+        if (words.length) { s.info = 'このリンクには座標が入っていなかったので、リンクの中の名前・住所（' + words[0].slice(0, 30) + '）から候補を出しました。合うものを選んでください。'; return gsiSearch(words).then((res) => done(res, 'リンクの中の住所（' + words[0].slice(0, 30) + '）では見つかりませんでした。Googleマップで場所を長押しして出る数字（座標）をコピーして、貼り付けてください')); }
+        done(k ? [{ title: 'Googleマップの場所', lat: +k[0], lon: +k[1], exact: true }] : [], r.err === '不明な操作です' ? 'このリンク（短い形）は、まだ読み取れません。スプレッドシート側のスクリプトの更新が必要です。\n\n今すぐ使う方法：Googleマップで場所を長押し → 画面に出る数字（例：35.2075, 140.0325）をタップしてコピー → ここに貼り付けます。' : 'このリンクからは場所を読み取れませんでした。座標か住所を入れてください'); }).catch(() => done([], '電波のよい所でもう一度試してください'));
       return;
     }
-    fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q)).then((r) => r.json()).then((a) => done((a || []).slice(0, 8).map((f) => ({ title: f.properties.title, lat: +f.geometry.coordinates[1], lon: +f.geometry.coordinates[0] })).filter((r) => isFinite(r.lat) && isFinite(r.lon)))).catch(() => done([], '検索できませんでした。電波のよい所でもう一度試してください'));
+    gsiSearch([q]).then((res) => done(res)).catch(() => done([], '検索できませんでした。電波のよい所でもう一度試してください'));
   },
   findpaste() { const s = ui.sheet; if (!navigator.clipboard || !navigator.clipboard.readText) return fail('この端末では自動で貼り付けられません。欄を長押しして「貼り付け」を選んでください'); navigator.clipboard.readText().then((t) => { if (ui.sheet !== s) return; t = (t || '').trim(); if (!t) { ui.keep = true; toast('コピーされたものがありません'); render(); return; } s.q = t; render(); act.findgo(); }, () => { ui.keep = true; toast('貼り付けが許可されませんでした。欄を長押しして「貼り付け」を選んでください'); render(); }); },
   findpick(el) { pickLoc(ui.sheet.res[+el.dataset.i]); },
@@ -679,6 +683,22 @@ document.addEventListener('click', (e) => {
   const f = act[el.dataset.a]; if (!f) return;
   f(el, e); save(); render();
 });
+// 国土地理院の住所検索。言葉を順に試し、最初に見つかった候補を返す
+function gsiSearch(words) {
+  const one = (q) => fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q)).then((r) => r.json()).then((a) => (a || []).slice(0, 8).map((f) => ({ title: f.properties.title, lat: +f.geometry.coordinates[1], lon: +f.geometry.coordinates[0] })).filter((r) => isFinite(r.lat) && isFinite(r.lon)));
+  return words.reduce((p, w) => p.then((res) => (res.length ? res : one(w))), Promise.resolve([]));
+}
+// Googleマップのリンクに入っている、場所の名前や住所を取り出す（検索に使う順に並べる）
+function placeWords(url) {
+  let m = url.match(/[?&]q=([^&#]+)/) || url.match(/\/maps\/place\/([^/?#]+)/); if (!m) return [];
+  let t; try { t = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (e) { return []; }
+  t = t.replace(/〒?\s*\d{3}-\d{4}/g, ' ').replace(/^日本[、,\s]*/, '').replace(/\s+/g, ' ').trim(); if (!t || /^-?\d+\.\d+/.test(t)) return [];
+  const out = [], add = (x) => { x = (x || '').trim(); if (x.length > 1 && !out.includes(x)) out.push(x); };
+  const ad = t.match(/(北海道|東京都|京都府|大阪府|[^\s、,]{2,3}県)[^、,]*/);
+  if (ad) { add(ad[0].replace(/\s/g, '')); add(ad[0].replace(/\s/g, '').replace(/[0-9０-９][0-9０-９\-−ー‐丁目番地号の]*$/, '')); }
+  add(t); t.split(/[、,]/).forEach(add);
+  return out.slice(0, 5);
+}
 // 文字やリンクの中から、緯度・経度を取り出す
 function coordsIn(t) {
   const ok = (a, b) => (Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [+(+a).toFixed(6), +(+b).toFixed(6)] : null);

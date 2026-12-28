@@ -141,7 +141,7 @@ var API_ = {
       if (!loc) { body = r.getContentText().slice(0, 400000); break; }
       u = String(loc);
     }
-    return find(u) || find(body) || { url: u };
+    return find(u) || { url: u };   // ページの中身の座標は、見る人の地域になることがあるので使わない
   },
   // 送受信：ためてあった変更を受け取り、前回より後に変わったものを返す
   sync: function (q) {
