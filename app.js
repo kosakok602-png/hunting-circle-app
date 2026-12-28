@@ -154,7 +154,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-58';
+const VER = '12/28-59';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -223,7 +223,7 @@ function delPanel(kind, items, note) {
 }
 function vLists() {
   const L = S.lists.find((l) => l.id === ui.list) || S.lists[0];
-  return '<div class="pad"><h1>リスト</h1><div class="seg">' + S.lists.map((l) => '<button class="chip' + (l.id === L.id ? ' on' : '') + '" data-a="list" data-v="' + l.id + '">' + esc(l.name) + '</button>').join('') + '</div>' + (L.id === 'fb' ? '<p class="sub">使いにくい所、ほしい機能、直してほしい所を書いてください。<b>書く前に、下の一覧に同じ要望がないか見てください。同じなら「私も」を押します。</b>対応したものにはチェックを付けます。</p>' + '<button class="btn s" style="margin-bottom:8px" data-a="fbcopy">要望をまとめてコピー</button>' : '') + itemsHtml(L) + addRow(L.id, L.id === 'fb' ? '要望を書く' : esc(L.name) + 'に追加') +
+  return '<div class="pad"><h1>リスト</h1><div class="seg">' + S.lists.map((l) => '<button class="chip' + (l.id === L.id ? ' on' : '') + '" data-a="list" data-v="' + l.id + '">' + esc(l.name) + '</button>').join('') + '</div>' + (L.id === 'fb' ? '<p class="sub">使いにくい所、ほしい機能、直してほしい所を書いてください。<b>書く前に、下の一覧に同じ要望がないか見てください。同じなら「私も」を押します。</b>対応したものにはチェックを付けます。</p>' + '<button class="btn s" style="margin-bottom:8px" data-a="fbcopy">要望をまとめてコピー</button>' : '') + itemsHtml(L) + addRow(L.id, L.id === 'fb' ? '要望を書く' : esc(L.name) + 'に追加') + (L.id === 'fb' ? '<p class="note" style="margin:6px 0 0">AIが自動的に改善していきます</p>' : '') +
     (L.id !== 'fb' && L.items.some((i) => i.done) ? '<div style="margin-top:12px">' + delChips('done', [{ id: L.id, label: '完了したもの（' + L.items.filter((i) => i.done).length + '件）' }]) + '</div>' : '') +
     '<h2>リストの種類を増やす</h2><div class="row"><input class="inp" id="newlist" placeholder="例：持ち物" aria-label="新しいリストの名前"><button class="btn s" style="height:44px" data-a="addlist">追加</button>' + delBtn('list') + '</div><div style="margin-top:8px">' + delPanel('list', S.lists.filter((l) => !['todo', 'shop', 'fb'].includes(l.id)).map((l) => ({ id: l.id, label: l.name })), '中の項目ごと消えます。ToDo・買い物・アプリへの要望は消せません。') + '</div></div>';
 }
