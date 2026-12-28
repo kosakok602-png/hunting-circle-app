@@ -153,7 +153,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/28-47';
+const VER = '12/28-48';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -457,7 +457,7 @@ function vSheet() {
       ? (chrome ? ['「設定」アプリ →「アプリ」→「Chrome」→「位置情報」を開く', '「このアプリの使用中」を選び、「正確な位置情報」をオンにする', 'この画面に戻り、「もう一度試す」を押す', '「位置情報の利用を許可しますか」と出たら「許可」を押す（このアプリだけが許可されます）']
         : ['アドレス欄の「ぁあ」（または左端のマーク）→「Webサイトの設定」を開く', '「位置情報」を「許可」にする（このアプリだけが許可されます）', '出てこないときは「設定」アプリ →「アプリ」→「Safari」→「位置情報」を「確認」か「許可」にする', 'この画面に戻り、「もう一度試す」を押す'])
       : ['アドレス欄の左のマーク（鍵など）を押す', '「権限」→「位置情報」を「許可」にする（このアプリだけが許可されます）', '出てこないときは、スマホの「設定」→「アプリ」→「Chrome」→「権限」→「位置情報」を「使用中のみ許可」にしてから、1 をやり直す', 'この画面に戻り、「もう一度試す」を押す'];
-    return hd('位置情報の設定') + '<p class="sub" style="margin-top:0">許可は、このアプリ（このサイト）だけに与えられます。ほかのサイトやアプリには広がりません。</p><ol style="margin:0 0 12px;padding-left:22px;font-size:15px;line-height:1.7">' + steps.map((x) => '<li>' + x + '</li>').join('') + '</ol><button class="btn p" data-a="here">もう一度試す</button><p class="note">設定の画面へ直接飛ぶボタンは作れません。' + br + ' などのブラウザが、ウェブのアプリから設定を開くことを禁止しているためです。</p>';
+    return hd('位置情報の設定') + '<p class="sub" style="margin-top:0">許可は、このアプリ（このサイト）だけに与えられます。ほかのサイトやアプリには広がりません。</p><ol style="margin:0 0 12px;padding-left:22px;font-size:15px;line-height:1.7">' + steps.map((x) => '<li>' + x + '</li>').join('') + '</ol>' + (ios ? '<a class="btn p" href="app-settings:" style="margin-bottom:8px">' + br + ' の設定画面を開く</a><button class="btn" data-a="here">もう一度試す</button><p class="note">「設定画面を開く」を押して「開きますか」と聞かれたら「開く」を押します。何も起きないときは、上の手順 1 から手で開いてください（ブラウザによっては、設定を直接開くことが禁止されています）。</p>' : '<button class="btn p" data-a="here">もう一度試す</button><p class="note">設定の画面へ直接飛ぶボタンは作れません。' + br + ' などのブラウザが、ウェブのアプリから設定を開くことを禁止しているためです。</p>');
   }
   if (s.k === 'member') {
     const m = member(s.n), at = S.attrDefs.filter((a) => m.attrs[a.id]).map((a) => a.label);
