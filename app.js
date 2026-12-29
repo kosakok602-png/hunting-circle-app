@@ -137,6 +137,9 @@ const FB_DONE = [
   'ホーム画面で、猟期の変更をできるようにしたい。',
   'ボタン隠すボタンは、-ボタンの下に設置して',
   '今日やることの配車リストから振り分けを変更できるようにしたい',
+  '方位磁石ですが、にかいめたっぷすると消えるようにして',
+  '方位磁石がでかすぎる',
+  'そのほかの機能の中にある「ボタンを消す」は消して欲しい',
   'エサを撒いている箱罠とそうでない箱罠が一目でわかるようにしてほしい',
   'スプレッドシートから読み込むとき、リンクを貼り付けて読み取るを押してもできるようにしてほしい。',
 ].map((t) => t.replace(/\s/g, ''));
@@ -230,7 +233,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-117';
+const VER = '12/30-118';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -565,26 +568,27 @@ function vSet0() {
 }
 // スマホの向いている方位（方位磁針）。iPhone は、ボタンを押した時に許可を求める必要がある
 let HEAD = null, headOn = false, headT = 0;
+let headHide = false;   // 方位磁石を押して消したとき
 function headStart(ask) {
   if (typeof window.DeviceOrientationEvent === 'undefined') { if (ask) toast('このブラウザは、方位に対応していません'); return; }
   const on = (e) => { let h = null; if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading; else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha; if (h == null || !isFinite(h)) return; h = (Math.round(h) % 360 + 360) % 360; if (h === HEAD || Date.now() - headT < 250) return; HEAD = h; headT = Date.now(); hudUp(); drawHere(); };
   const go = () => { if (headOn) return; headOn = true; window.addEventListener('deviceorientationabsolute', on); window.addEventListener('deviceorientation', on); };
   // iPhone は、ボタンを押した時に毎回許可を確かめる。断られていたら、直し方を知らせる
-  try { if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then((r) => { go(); if (r === 'denied' && ask) { ui.sheet = { k: 'info', t: '方位の許可がありません', b: 'このスマホで、方位（動作と方向）の利用が断られています。次のどちらかで直ります。\n\n1. このブラウザをいったん完全に閉じて開き直し、もう一度「方位を出す」を押して「許可」を選ぶ\n\n2. Safari の場合：「設定」アプリ →「アプリ」→「Safari」→「モーションと画面の向きのアクセス」をオンにする' }; render(); } }, () => { go(); }); else go(); } catch (e) { go(); }
+  try { if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then((r) => { go(); if (r === 'denied' && ask) setTimeout(() => { if (HEAD != null) return; ui.sheet = { k: 'info', t: '方位の許可がありません', b: 'このスマホで、方位（動作と方向）の利用が断られています。次のどちらかで直ります。\n\n1. このブラウザをいったん完全に閉じて開き直し、もう一度「方位を出す」を押して「許可」を選ぶ\n\n2. Safari の場合：「設定」アプリ →「アプリ」→「Safari」→「モーションと画面の向きのアクセス」をオンにする' }; render(); }, 1200); }, () => { go(); }); else go(); } catch (e) { go(); }
 }
 const DIR16 = ['北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東', '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'];
 // 地図の左下：縮尺、今の場所の高さ・座標・速さ・向き、使っている機能
 function hudHtml() {
   if (!map) return '';
-  const c = map.getCenter(), z = map.getZoom(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / Math.pow(2, z), nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.filter((x) => x / mpp <= (HEAD != null ? 80 : 110)).pop() || 5;
+  const c = map.getCenter(), z = map.getZoom(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / Math.pow(2, z), nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.filter((x) => x / mpp <= (HEAD != null && !headHide ? 80 : 110)).pop() || 5;
   const on = [ui.hunt ? 'ハンターマップ' : '', TRK.on ? 'トラッキング中' : '', drvCur() ? '巻狩り：' + esc(drvCur().name) : ''].filter(Boolean), dir = (d) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(d / 45) % 8];
   const sc = '<div class="sc"><i style="width:' + Math.round(m / mpp) + 'px"></i><b>' + (m >= 1000 ? m / 1000 + ' km' : m + ' m') + '</b><span>拡大 ' + z + '</span></div>';
-  const info = (here ? '<div>' + (here.alt != null ? '高さ <b>' + Math.round(here.alt) + 'm</b> ・ ' : '') + '誤差 ±' + Math.round(here.acc) + 'm</div><div>北緯 ' + here.lat.toFixed(5) + (HEAD != null ? '</div><div>' : '　') + '東経 ' + here.lon.toFixed(5) + '</div>' + (here.spd != null && here.spd >= 0 ? '<div>速さ <b>' + (here.spd * 3.6).toFixed(1) + ' km/h</b>' + (here.hdg != null && here.spd > 0.5 ? ' ・ ' + dir(here.hdg) + 'へ' : '') + '</div>' : '') : '') +
+  const info = (here ? '<div>' + (here.alt != null ? '高さ <b>' + Math.round(here.alt) + 'm</b> ・ ' : '') + '誤差 ±' + Math.round(here.acc) + 'm</div><div>北緯 ' + here.lat.toFixed(5) + (HEAD != null && !headHide ? '</div><div>' : '　') + '東経 ' + here.lon.toFixed(5) + '</div>' + (here.spd != null && here.spd >= 0 ? '<div>速さ <b>' + (here.spd * 3.6).toFixed(1) + ' km/h</b>' + (here.hdg != null && here.spd > 0.5 ? ' ・ ' + dir(here.hdg) + 'へ' : '') + '</div>' : '') : '') +
     (on.length ? '<div class="on">' + on.join(' ・ ') + '</div>' : '');
-  if (HEAD == null) return typeof window.DeviceOrientationEvent === 'undefined' ? sc + info : '<div class="cpb"><button class="dial hb2" data-a="headon" aria-label="方位を出す"><svg viewBox="-50 -50 100 100"><circle r="46" fill="rgba(255,255,255,.08)" stroke="#7DC470" stroke-width="3" stroke-dasharray="6 5"/><path d="M0 -30l8 30h-16z" fill="#E0483A" opacity=".5"/><path d="M0 30l8 -30h-16z" fill="#fff" opacity=".4"/></svg><b>押して方位を出す</b></button><div>' + sc + info + '</div></div>';
+  if (HEAD == null || headHide) return sc + (typeof window.DeviceOrientationEvent !== 'undefined' ? '<button class="hb" data-a="headon">🧭 方位を出す</button>' : '') + info;
   // 方位磁石：文字盤が回り、上の▼がスマホの向いている方角を指す
   const dial = '<svg viewBox="-50 -50 100 100"><g style="transform:rotate(' + -HEAD + 'deg)"><circle r="46" fill="rgba(255,255,255,.08)" stroke="#fff" stroke-width="2"/>' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((a) => '<line x1="0" y1="-46" x2="0" y2="' + (a % 90 ? -40 : -36) + '" stroke="#fff" stroke-width="' + (a % 90 ? 1.5 : 2.5) + '" transform="rotate(' + a + ')"/>').join('') + '<path d="M0 -30l8 30h-16z" fill="#E0483A"/><path d="M0 30l8 -30h-16z" fill="#fff" opacity=".75"/><text y="-17" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" style="paint-order:stroke" stroke="#E0483A" stroke-width="3">N</text></g><path d="M0 -50l7 -0h-14z" fill="#7DC470"/><path d="M-7 -50h14l-7 11z" fill="#7DC470"/></svg>';
-  return '<div class="cpb"><div class="dial">' + dial + '<b>' + DIR16[Math.round(HEAD / 22.5) % 16] + ' ' + HEAD + '°</b></div><div>' + sc + info + '</div></div>';
+  return '<div class="cpb"><button class="dial hb2" data-a="headoff" aria-label="方位磁石を消す">' + dial + '<b>' + DIR16[Math.round(HEAD / 22.5) % 16] + ' ' + HEAD + '°</b></button><div>' + sc + info + '</div></div>';
 }
 function hudUp() { const e = document.getElementById('hud'); if (e) e.innerHTML = hudHtml(); }
 function vMap() {
@@ -896,7 +900,7 @@ function vSheet() {
       '<button class="btn p" style="flex:none" data-a="jgo">参加表に入れる</button><p class="note" style="margin:0">猟期の中の日だけ入ります（合わせて ' + tot + ' マス）。今ある参加の印は消しません。表の名前は、この画面を閉じると残りません。</p>';
   }
   if (s.k === 'more') { const row = (a, t, sub, on) => '<button class="fh solo" data-a="' + a + '"><span>' + t + '<small>' + sub + '</small></span><i>' + (on ? '<b style="font-style:normal;font-size:12px;background:#1A1A1A;color:#fff;border-radius:10px;padding:2px 8px">' + on + '</b>' : '›') + '</i></button>';
-    return hd('そのほかの機能') + row('hunt', 'ハンターマップ', '鳥獣保護区などを地図に重ねる（千葉県南部）', ui.hunt ? '表示中' : '') + row('drv', '巻狩りの計画', '見切りの足跡、タツ、囲む範囲を書き込む', drvCur() ? '表示中' : '') + row('trk', 'トラッキング', '歩いた道を記録して、仲間と見る', TRK.on ? '記録中' : '') + row('geo', 'ジオグラフィカ', '今の場所を開く、罠や目印をまとめて渡す', '') + row('bare', 'ボタンを隠す', '地図を広く見る。右上の「ボタンを出す」で戻ります', ''); }
+    return hd('そのほかの機能') + row('hunt', 'ハンターマップ', '鳥獣保護区などを地図に重ねる（千葉県南部）', ui.hunt ? '表示中' : '') + row('drv', '巻狩りの計画', '見切りの足跡、タツ、囲む範囲を書き込む', drvCur() ? '表示中' : '') + row('trk', 'トラッキング', '歩いた道を記録して、仲間と見る', TRK.on ? '記録中' : '') + row('geo', 'ジオグラフィカ', '今の場所を開く、罠や目印をまとめて渡す', ''); }
   if (s.k === 'geo') { const c = map ? map.getCenter() : { lat: 35.3, lng: 140 }, ll = [+c.lat.toFixed(6), +c.lng.toFixed(6)]; return hd('ジオグラフィカ') + '<a class="btn p" style="flex:none;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl(ll) + '" target="_blank" rel="noopener">今見ている場所をジオグラフィカで開く</a><p class="note" style="margin:0">地図のまん中の場所が、ジオグラフィカで開きます。罠や目印の1つを開くときは、その記号を押して「ジオグラフィカで開く」を使います。</p><button class="btn s" style="flex:none" data-a="gpxout" data-v="gpx">罠・目印をまとめて渡す（GPXファイル）</button>'; }
   if (s.k === 'info') return hd(esc(s.t)) + '<p style="white-space:pre-line;font-size:15px;line-height:1.7;margin:0">' + esc(s.b) + '</p>';
   if (s.k === 'text') return hd('要望（長押しでコピー）') + '<textarea class="inp" style="height:200px;padding:10px" readonly>' + esc(s.t) + '</textarea>';
@@ -1063,7 +1067,8 @@ const act = {
   hunt() { ui.hunt = !ui.hunt; ui.toast = ''; if (ui.hunt && map && !map.getBounds().intersects([[34.83, 139.74], [35.51, 140.45]])) toast('ハンターマップは千葉県の南部だけ入っています'); },
   setg(el) { ui.setg = ui.setg === el.dataset.v || (ui.setg === undefined && el.dataset.v === 'acct') ? '' : el.dataset.v; },
   savelinks() { const a = val('lksheet'), b = val('lkdoc'), ok = (u) => !u || /^https:\/\/(docs|drive)\.google\.com\//.test(u); if (!ok(a) || !ok(b)) return fail('https://docs.google.com/ で始まるURLを入れてください'); S.links = { sheet: a, doc: b }; log('スプレッドシート・ドキュメントのリンクを変更'); toast('リンクを保存しました'); },
-  headon() { ui.keep = true; headStart(true); toast('方位を調べています…'); setTimeout(() => { if (HEAD == null && !(ui.sheet && ui.sheet.k === 'info')) { toast('方位を受け取れませんでした。スマホを少し動かしてから、もう一度押してください'); } else if (HEAD != null) { ui.toast = ''; render(); } }, 3000); },
+  headoff() { headHide = true; ui.keep = true; drawHere(); },
+  headon() { ui.keep = true; headHide = false; if (HEAD != null) { drawHere(); return; } headStart(true); toast('方位を調べています…'); setTimeout(() => { if (HEAD == null && !(ui.sheet && ui.sheet.k === 'info')) { toast('方位を受け取れませんでした。スマホを少し動かしてから、もう一度押してください'); } else if (HEAD != null) { ui.toast = ''; render(); } }, 3000); },
   more() { ui.toast = ''; ui.place = null; ui.sheet = ui.sheet && ui.sheet.k === 'more' ? null : { k: 'more' }; },
   geo() { ui.toast = ''; ui.sheet = ui.sheet && ui.sheet.k === 'geo' ? null : { k: 'geo' }; },
   fold(el) { const s = ui.sheet; if (!s) return; s.open = s.open === el.dataset.v ? null : el.dataset.v; ui.del = null; ui.delq = null; ui.keep = true; },
