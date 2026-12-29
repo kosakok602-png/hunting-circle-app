@@ -6,8 +6,28 @@ var NORM = function (s) { return String(s).normalize('NFKC').replace(/\s/g, '').
 // スプレッドシートの「拡張機能」から開いた場合は空のままで動きます。
 // script.new から作った場合は、スプレッドシートのURLの /d/ と /edit のあいだの文字を入れてください。
 var SHEET_ID = '';
-// true のあいだは、登録した人を許可なしでそのまま参加させます。許可制に戻すときは false にします。
+// アプリの設定（メンバー・役職 → 参加の申請）で、代表・アドミンが許可制に切り替えます。
+// ここは、アプリでまだ一度も切り替えていないあいだの決まりです（true ＝ 許可なしで入れる）。
 var AUTO_APPROVE = true;
+function auto_(d) { var v = get_(d, 'cfg/approve'); return v === null || v === undefined ? AUTO_APPROVE : !v; }
+// 役職の確かめ（アプリを改造して送ってきても、ここで止める）
+var ADMIN_ = 'アドミン';
+function isRep_(r) { return r === '代表' || r === ADMIN_; }
+function isLead_(d, r) { var L = get_(d, 'cfg/leadRoles') || ['代表', '副代表']; return isRep_(r) || (!!r && L.indexOf(r) >= 0); }
+// この人が、この行をこの中身に変えてよいか。ふだんの入力（罠・見回り・参加・配車・目印・巻狩り）は全員ができる
+function may_(d, k, v, nick, role, appr) {
+  if (k === 'cfg/season' || k === 'cfg/seasons' || k === 'cfg/approve') return isRep_(role);
+  if (k === 'cfg/roles' || k === 'cfg/leadRoles' || k === 'cfg/types' || k === 'cfg/opts' || k === 'cfg/attrDefs' || k === 'cfg/links') return isLead_(d, role);
+  if (k.indexOf('members/') !== 0) return true;
+  var old = get_(d, k), nw = null; try { nw = v ? JSON.parse(v) : null; } catch (e) { return false; }
+  var lead = isLead_(d, role), mine = k === 'members/' + nick;
+  if (!old) return lead && !!nw && !isRep_(nw.role) || (isRep_(role) && !!nw);          // 新しく足す（ふつうは登録の時にサーバーが作る）
+  if (!nw) return mine ? !isRep_(old.role) || isRep_(role) : (old.pending ? lead || appr : lead && (!isRep_(old.role) || isRep_(role)));   // 外す・断る
+  if ((old.role || '') !== (nw.role || '')) { if (!lead) return false; if ((isRep_(old.role) || isRep_(nw.role)) && !isRep_(role)) return false; }
+  if (!!old.pending !== !!nw.pending) { if (nw.pending || !(lead || appr)) return false; }
+  if (!!old.approver !== !!nw.approver && !lead) return false;
+  return mine || lead || appr;
+}
 
 function ss_() { return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActive(); }
 function sheet_(name, head) {
@@ -108,7 +128,7 @@ var API_ = {
     var d = data_();
     if (!get_(d, 'members/' + nick)) {
       var first = true; for (var k in d.idx) if (k.indexOf('members/') === 0) { var x = get_(d, k); if (x && !x.pending) first = false; }
-      var me = { name: nick, role: first ? '代表' : '', attrs: {} }; if (!first && !AUTO_APPROVE) me.pending = true;   // 最初の1人が代表になる
+      var me = { name: nick, role: first ? '代表' : '', attrs: {} }; if (!first && !auto_(d)) me.pending = true;   // 最初の1人が代表になる
       put_(d, 'members/' + nick, JSON.stringify(me), Date.now(), nick); flush_(d);
     }
     return { token: token, nick: nick };
@@ -195,17 +215,20 @@ var API_ = {
     var d = data_(), me = get_(d, 'members/' + nick);
     if (!me) return { out: true };
     if (me.pending) {
-      if (!AUTO_APPROVE) return { pending: true };
+      if (!auto_(d)) return { pending: true };
       delete me.pending; put_(d, 'members/' + nick, JSON.stringify(me), Date.now(), nick); flush_(d);   // 許可待ちだった人もそのまま入れる
     }
     var now = Date.now(), n = 0, ops = q.ops || [];
-    for (i = 0; i < ops.length; i++) { var o = ops[i]; if (typeof o.k !== 'string' || !o.k) continue; if (put_(d, o.k, o.v == null ? '' : String(o.v), Math.min(Number(o.t) || now, now + 60000), nick)) n++; }
+    var role0 = me.role || '', appr0 = !!me.approver, no = [];
+    for (i = 0; i < ops.length; i++) { var o = ops[i]; if (typeof o.k !== 'string' || !o.k) continue; if (!may_(d, o.k, o.v == null ? '' : String(o.v), nick, role0, appr0)) { no.push(o.k); continue; } if (put_(d, o.k, o.v == null ? '' : String(o.v), Math.min(Number(o.t) || now, now + 60000), nick)) n++; }
     var seen = false; for (i = 0; i < ops.length; i++) if (ops[i] && typeof ops[i].k === 'string' && ops[i].k.indexOf('tk/') !== 0 && ops[i].k.indexOf('pd/') !== 0) seen = true;   // 軌跡と写真だけなら、表は書き直さない
     if (n) flush_(d);
     viewsSoon_(d, n > 0 && seen);
     var since = Number(q.since) || 0, recs = [];
     for (i = 1; i < d.v.length; i++) if (d.v[i][4] > since) recs.push({ k: d.v[i][0], v: d.v[i][1] || null });
-    return { rev: d.rev, recs: recs };
+    // 断った変更は、今の正しい中身を送り返して、その人の端末を元に戻す
+    for (i = 0; i < no.length; i++) { var ix = d.idx[no[i]]; if (ix === undefined || d.v[ix][4] <= since) recs.push({ k: no[i], v: ix === undefined ? null : d.v[ix][1] || null }); }
+    return { rev: d.rev, recs: recs, denied: no.length };
   }
 };
 

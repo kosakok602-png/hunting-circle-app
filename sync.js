@@ -9,7 +9,7 @@ try { SY = Object.assign(SY, JSON.parse(localStorage.getItem(SKEY)) || {}); } ca
 if (!SY.token) { try { SY.token = sessionStorage.getItem('hc-tok') || ''; } catch (e) { /* 使えない環境 */ } }
 const sySave = () => { try { const o = Object.assign({}, SY); if (!SY.trust) { o.token = ''; sessionStorage.setItem('hc-tok', SY.token); } localStorage.setItem(SKEY, JSON.stringify(o)); } catch (e) { /* 保存できない環境 */ } };
 const api = (q) => fetch(API, { method: 'POST', body: JSON.stringify(q) }).then((r) => r.json());
-const ARR = ['members', 'areas', 'traps', 'marks', 'routes', 'photos', 'tgroups', 'trash', 'drives'], CFG = ['season', 'roles', 'leadRoles', 'opts', 'attrDefs', 'types', 'markDefs', 'fbOpen', 'links', 'seasons'];
+const ARR = ['members', 'areas', 'traps', 'marks', 'routes', 'photos', 'tgroups', 'trash', 'drives'], CFG = ['season', 'roles', 'leadRoles', 'opts', 'attrDefs', 'types', 'markDefs', 'fbOpen', 'links', 'seasons', 'approve'];
 
 function flat(s) {
   const o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
@@ -78,6 +78,7 @@ function syncNow() {
     syErr = ''; syFail = 0;
     if (r.pending || r.out) { SY.status = r.out ? 'out' : 'pending'; sySave(); render(); return; }
     SY.status = 'ok';
+    if (r.denied && typeof toast === 'function') toast('権限のない変更が ' + r.denied + '件あり、元に戻しました');
     SY.out = SY.out.filter((o) => !sent.some((x) => x.k === o.k && x.t === o.t));
     if (psent.length) phSent(psent);
     const wait = {}; SY.out.forEach((o) => { wait[o.k] = 1; }); if (typeof PH !== 'undefined') PH.out.forEach((o) => { wait[o.k] = 1; });

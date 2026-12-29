@@ -210,6 +210,9 @@ const isAdmin = () => myRole() === ADMIN;
 const isRep = () => myRole() === '代表' || isAdmin();
 // 役職を付けたり増やしたりできる役職（代表はいつでもできる）
 const leadRole = (r) => r === '代表' || r === ADMIN || (!!r && (S.leadRoles || []).includes(r));
+// 全員に影響する大事な変更は、代表・副代表（と、権限のある役職）だけ。ふだんの入力（罠を置く・見回り・参加・配車・目印・巻狩り）は全員ができる
+const LEAD_ACTS = ['delmember', 'giverole', 'addrole', 'leadrole', 'approver', 'addtype', 'optedit', 'optcol', 'opthide', 'optdel', 'optgrp', 'addopt', 'attredit', 'attrcol', 'delattr', 'addattr', 'impgo', 'jgo', 'reset2', 'amerge', 'dosplit', 'arename', 'arename2', 'mkrename', 'mkrename2', 'savelinks'];
+const REP_ACTS = ['approvemode', 'saveseason', 'seasonuse', 'seasondel', 'ns1', 'ns2', 'hand2'], APPR_ACTS = ['approve', 'reject'];
 const canApprove = (m) => { m = m || member(S.me); return !!m && (leadRole(m.role) || !!m.approver); };
 const isLead = () => leadRole(myRole());
 const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
@@ -241,7 +244,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-134';
+const VER = '12/30-135';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -548,7 +551,8 @@ function vSet() {
 function vSet0() {
   const rep = isRep(), lead = isLead(), others = actives().filter((m) => m.name !== S.me), waiting = S.members.filter((m) => m.pending);
   let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>設定</h1><button class="btn s" data-a="tab" data-v="home">‹ ホーム</button></div><h2>ニックネーム</h2>' + '<p class="sub" style="color:#B3261E;font-weight:800;font-size:15px">⚠ 実名は書かない</p><div class="row"><input class="inp" id="rename" maxlength="8" value="' + esc(S.me) + '" aria-label="ニックネーム"><button class="btn s" style="height:44px" data-a="rename">変更</button></div><p class="note">変更は1日1回までです。これまでの記録の名前も、新しい名前に変わります。</p>';
-  if (canApprove()) h += '<h2>参加の申請</h2>' + (waiting.length ? waiting.map((m) => '<div class="row" style="min-height:52px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span><button class="btn p s" data-a="approve" data-n="' + esc(m.name) + '">許可</button><button class="btn s" data-a="reject" data-n="' + esc(m.name) + '">断る</button></div>').join('') : '<p class="sub">申請はありません</p>');
+  if (canApprove()) h += '<h2>参加の申請</h2>' + (waiting.length ? waiting.map((m) => '<div class="row" style="min-height:52px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + '</span><button class="btn p s" data-a="approve" data-n="' + esc(m.name) + '">許可</button><button class="btn s" data-a="reject" data-n="' + esc(m.name) + '">断る</button></div>').join('') : '<p class="sub">申請はありません</p>') +
+    '<div style="border:2px solid #1A1A1A;border-radius:12px;padding:10px 12px;margin-top:10px;display:flex;flex-direction:column;gap:8px"><b style="font-size:15px">今の設定：' + (S.approve ? '許可制（許可された人だけが入れます）' : '許可なし（登録した人は、そのまま入れます）') + '</b>' + (rep ? '<button class="btn' + (S.approve ? '' : ' p') + '" data-a="approvemode">' + (S.approve ? '許可なしで入れる形に戻す' : '許可制に切り替える') + '</button><p class="note" style="margin:0">切り替えられるのは、代表とアドミンだけです。すでに入っている人は、そのまま使えます。</p>' : '<p class="note" style="margin:0">切り替えられるのは、代表とアドミンだけです。</p>') + (S.approve ? '' : '<p class="note" style="margin:0;color:#B3261E"><b>⚠ 許可なしのあいだは、アプリのアドレスを知った人が誰でも登録して、罠の場所を見られます。</b></p>') + '</div>';
   else if (waiting.length) h += '<h2>参加の申請</h2><p class="sub">' + waiting.length + '人が許可を待っています。</p>';
   h += '<p class="sub">許可できる人：' + esc(actives().filter((m) => canApprove(m)).map((m) => m.name).join('、')) + '<br>代表は、参加表で名前をタップして、許可できる人を増やせます。</p>';
   h += '<h2>猟期</h2><p class="sub">' + seasonLine() + '。猟期の期間は代表が決めます。猟期の外の日には参加や見回りを入力できません。</p>';
@@ -1056,6 +1060,7 @@ const act = {
   },
   zin() { if (map) map.zoomIn(); }, zout() { if (map) map.zoomOut(); },
   cspan(el) { ui.cspan = +el.dataset.v; chkRight(); },
+  approvemode() { S.approve = !S.approve; log(S.approve ? '参加を許可制にした' : '参加を、許可なしで入れる形にした'); toast(S.approve ? '許可制にしました。これから登録する人は、許可されるまで入れません' : '許可なしで入れる形にしました'); },
   approver(el) { const m = member(el.dataset.n); m.approver = !m.approver; log(m.name + (m.approver ? ' に参加の許可を任せた' : ' の参加の許可を取り消し')); toast(m.name + (m.approver ? ' が参加を許可できるようになりました' : ' は参加を許可できなくなりました')); },
   minfo(el) { ui.sheet = { k: 'member', n: el.dataset.n }; },
   menu() { ui.sheet = ui.sheet && ui.sheet.k === 'menu' ? null : { k: 'menu' }; ui.place = null; ui.rpts = []; ui.rstk = []; ui.rbrk = []; },
@@ -1168,7 +1173,6 @@ const act = {
   seasonuse(el) { const x = (S.seasons || []).find((y) => y.name === el.dataset.v); if (!x || !isRep() || x.name === S.season.name) return; S.season = { name: x.name, start: x.start, end: x.end }; ui.delq = null; log('猟期を「' + x.name + '」に切り替え'); toast('猟期を「' + x.name + '」に切り替えました'); },
   seasondel(el) { const n = el.dataset.v; if (!isRep() || n === S.season.name) return; if (ui.delq !== 'sn:' + n) { ui.delq = 'sn:' + n; return; } ui.delq = null; S.seasons = S.seasons.filter((y) => y.name !== n); log('猟期「' + n + '」を一覧から削除'); },
   saveseason() { if (!isRep()) return fail('猟期を変えられるのは、代表とアドミンだけです'); const a = val('ps'), b = val('pe'), n = val('pn') || S.season.name || '今の猟期'; if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください'); if (S.season.name !== '今の猟期' && !S.seasons.some((y) => y.name === S.season.name)) S.seasons.push({ name: S.season.name, start: S.season.start, end: S.season.end }); S.season = { name: n, start: a, end: b }; const ex = S.seasons.find((y) => y.name === n); if (ex) { ex.start = a; ex.end = b; } else S.seasons.push({ name: n, start: a, end: b }); log('猟期の期間を ' + md(a) + '〜' + md(b) + ' に変更'); toast('猟期の期間を決めました' + (dayDiff(a, b) > 62 ? '（2か月を超えています）' : '')); },
-  trialrep() { S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); member(S.me).role = '代表'; toast('試用のため、あなたを代表にしました'); },
   hand1() { if (!val('handto')) return; const c = document.getElementById('handadm'); ui.handadm = !!(c && c.checked); ui.handover = val('handto'); }, hand0() { ui.handover = false; },
   hand2() { if (!isRep()) return fail('代表かアドミンだけができます'); const to = member(ui.handover); if (!to) return; const adm = isAdmin(); S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); if (!adm) member(S.me).role = ui.handadm ? ADMIN : ''; to.role = '代表'; log('代表を ' + to.name + ' に引き継いだ' + (!adm && ui.handadm ? '（' + S.me + ' はアドミンに）' : '')); ui.handover = false; toast('代表を ' + to.name + ' に引き継ぎました' + (!adm && ui.handadm ? '。あなたはアドミンです' : '')); ui.handadm = false; },
   filt() { ui.toast = ''; ui.sheet = ui.sheet && ui.sheet.k === 'filt' ? null : { k: 'filt' }; },
@@ -1377,6 +1381,7 @@ document.addEventListener('click', (e) => {
   if (e.target.matches('input,select,textarea') && e.target !== el && !e.target.closest('label[data-a]')) return;
   if (pressed) { pressed = false; return; }
   const f = act[el.dataset.a]; if (!f) return;
+  const an = el.dataset.a; if (S.me && member(S.me)) { if (LEAD_ACTS.includes(an) && !isLead()) { fail('この変更は、代表・副代表だけができます'); render(); return; } if (REP_ACTS.includes(an) && !isRep()) { fail('この変更は、代表とアドミンだけができます'); render(); return; } if (APPR_ACTS.includes(an) && !canApprove()) { fail('参加の許可は、代表・副代表と、任された人だけができます'); render(); return; } }
   f(el, e); save(); render();
 });
 // 国土地理院の住所検索。言葉を順に試し、最初に見つかった候補を返す
