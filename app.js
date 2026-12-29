@@ -241,7 +241,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-125';
+const VER = '12/30-126';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -597,7 +597,7 @@ const DIR16 = ['北', '北北東', '北東', '東北東', '東', '東南東', '�
 function hudHtml() {
   if (!map) return '';
   const c = map.getCenter(), z = map.getZoom(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / Math.pow(2, z), nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.filter((x) => x / mpp <= (HEAD != null && !headHide ? 80 : 110)).pop() || 5;
-  const on = [ui.hunt ? 'ハンターマップ' : '', TRK.on ? 'トラッキング中' : '', drvCur() ? '巻狩り：' + esc(drvCur().name) : ''].filter(Boolean), dir = (d) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(d / 45) % 8];
+  const on = [ui.hunt ? 'ハンターマップ' : '', TRK.on ? 'トラッキング中' : '', drvCur() ? '巻狩り：' + esc(drvCur().name) : '', DVREC ? '歩いた道を記録中（' + DVREC.pts.length + '点）' : ''].filter(Boolean), dir = (d) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(d / 45) % 8];
   const sc = '<div class="sc"><i style="width:' + Math.round(m / mpp) + 'px"></i><b>' + (m >= 1000 ? m / 1000 + ' km' : m + ' m') + '</b><span>拡大 ' + z + '</span></div>';
   const info = (here ? '<div>' + (here.alt != null ? '高さ <b>' + Math.round(here.alt) + 'm</b> ・ ' : '') + '誤差 ±' + Math.round(here.acc) + 'm</div><div>北緯 ' + here.lat.toFixed(5) + (HEAD != null && !headHide ? '</div><div>' : '　') + '東経 ' + here.lon.toFixed(5) + '</div>' + (here.spd != null && here.spd >= 0 ? '<div>速さ <b>' + (here.spd * 3.6).toFixed(1) + ' km/h</b>' + (here.hdg != null && here.spd > 0.5 ? ' ・ ' + dir(here.hdg) + 'へ' : '') + '</div>' : '') : '') +
     (on.length ? '<div class="on">' + on.join(' ・ ') + '</div>' : '');
@@ -694,7 +694,12 @@ const filtKeys = () => S.types.map((t) => ['t:' + t.id, t.label, t.ch]).concat(S
 const hideN = () => filtKeys().filter((k) => !shown(k[0])).length;
 // ---------- 巻狩りの計画（見切りの記録、タツ、囲む範囲、勢子の道） ----------
 const DV_P = [['ashi', '足跡（見切り）', '足', '#8E44AD'], ['tatsu', 'タツ（待ち場）', 'タ', '#C0392B'], ['neya', '寝屋・居そうな所', '寝', '#D98A00'], ['meet', '集合場所', '集', '#1F5FA8']];
-const DV_L = [['area', '囲む範囲', '#C0392B'], ['seko', '勢子の進む道', '#1F5FA8']];
+const DV_L = [['area', '囲む範囲', '#C0392B'], ['seko', '勢子の進む道', '#1F5FA8'], ['walk', '見切りで歩いた道', '#8E44AD']];
+// 見切りで歩いた道の記録（GPS）。記録中の点はこのスマホに置き、止めた時に計画の線として保存する
+let DVREC = null, dvRecLine = null; try { DVREC = JSON.parse(localStorage.getItem('hc-dvrec') || 'null'); } catch (e) { DVREC = null; }
+const dvRecSave = () => { try { if (DVREC) localStorage.setItem('hc-dvrec', JSON.stringify(DVREC)); else localStorage.removeItem('hc-dvrec'); } catch (e) { /* 保存できなくても記録は続ける */ } };
+function dvRecDraw() { if (!map) return; if (dvRecLine && (!DVREC || dvRecLine._map !== map)) { try { dvRecLine.remove(); } catch (e) { /* 地図が作り直された */ } dvRecLine = null; } if (!DVREC || DVREC.pts.length < 2) return; if (!dvRecLine) dvRecLine = L.polyline(DVREC.pts, { color: '#8E44AD', weight: 5, interactive: false }).addTo(map); else dvRecLine.setLatLngs(DVREC.pts); }
+function dvRecFix() { if (!DVREC || !here || !(here.acc <= 50)) return; const l = DVREC.pts[DVREC.pts.length - 1]; if (l && Math.hypot((l[0] - here.lat) * 111000, (l[1] - here.lon) * 91000) < 8) return; DVREC.pts.push([+here.lat.toFixed(6), +here.lon.toFixed(6)]); dvRecSave(); dvRecDraw(); hudUp(); }
 const dvP = (k) => DV_P.find((x) => x[0] === k) || DV_P[0], dvL = (k) => DV_L.find((x) => x[0] === k) || DV_L[0];
 let DRV = ''; try { DRV = localStorage.getItem('hc-drv') || ''; } catch (e) { DRV = ''; }
 const drvCur = () => (S.drives || []).find((d) => d.id === DRV), drvSet = (id) => { DRV = id || ''; try { localStorage.setItem('hc-drv', DRV); } catch (e) { /* 保存できない環境 */ } };
@@ -724,7 +729,8 @@ function drvSheet(hd, s) {
   const ts = d.pts.filter((p) => p.k === 'tatsu'), as = d.pts.filter((p) => p.k === 'ashi');
   return hd(esc(d.name) + ' ・ ' + md(d.date)) +
     fold('put', '地点を置く', '<div class="row wrap" style="gap:6px">' + DV_P.map((k) => '<button class="btn s" data-a="dvput" data-v="' + k[0] + '"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + k[3] + ';margin-right:6px"></span>' + k[1] + '</button>').join('') + '</div><p class="note" style="margin:0">選ぶと、地図で場所を決める画面になります。地図の長押しからも置けます。</p>', '足跡・タツ・寝屋・集合場所') +
-    fold('line', '線を描く', '<div class="row wrap" style="gap:6px">' + DV_L.map((k) => '<button class="btn s" data-a="dvline" data-v="' + k[0] + '"><span style="display:inline-block;width:16px;height:4px;background:' + k[2] + ';margin-right:6px;vertical-align:middle"></span>' + k[1] + '</button>').join('') + '</div><p class="note" style="margin:0">指でなぞって描きます。囲む範囲は、始めと終わりが自動でつながります。消すときは、地図でその線を押します。（今 ' + d.lines.length + '本）</p>', '囲む範囲・勢子の進む道') +
+    (DVREC && DVREC.id === d.id ? '<button class="btn p" style="width:100%;background:#8E44AD;border-color:#8E44AD" data-a="dvrec">■ 記録を止めて保存する（' + DVREC.pts.length + '点）</button><p class="note" style="margin:0 0 8px">歩いた道を記録中です。画面を消すと記録が止まるので、画面はつけたままにしてください。</p>' : '<button class="btn" style="width:100%" data-a="dvrec">🚶 見切りで歩く道を記録する（GPS）</button><p class="note" style="margin:0 0 8px">歩いた所が、紫の線で地図に残ります。あとから指でなぞって描くこともできます（下の「線を描く」）。</p>') +
+    fold('line', '線を描く', '<div class="row wrap" style="gap:6px">' + DV_L.map((k) => '<button class="btn s" data-a="dvline" data-v="' + k[0] + '"><span style="display:inline-block;width:16px;height:4px;background:' + k[2] + ';margin-right:6px;vertical-align:middle"></span>' + k[1] + '</button>').join('') + '</div><p class="note" style="margin:0">指でなぞって描きます。囲む範囲は、始めと終わりが自動でつながります。消すときは、地図でその線を押します。（今 ' + d.lines.length + '本）</p>', '囲む範囲・勢子の進む道・見切りで歩いた道') +
     fold('tatsu', 'タツの割り当て', (ts.length ? ts.map((p) => '<div class="row" style="gap:8px"><b style="width:56px;flex:none">タツ' + dvNo(d, p) + '</b><select class="inp" style="height:40px" data-c="dvwho" data-id="' + p.id + '" aria-label="タツ' + dvNo(d, p) + 'に立つ人"><option value="">まだ決めない</option>' + actives().map((m) => '<option' + (m.name === p.who ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></div>').join('') : '<p class="sub" style="margin:0">まだタツがありません。「地点を置く」から置いてください。</p>'), ts.length + 'か所 ・ 決定 ' + ts.filter((p) => p.who).length + '人') +
     fold('ashi', '見切りの記録', (as.length ? as.map((p) => '<button class="fh solo" style="min-height:44px" data-a="dvgo" data-v="' + p.id + '"><span style="font-size:14px">' + esc(p.note || '（ひとことなし）') + '<small>' + esc(p.by || '') + '</small></span><i>›</i></button>').join('') : '<p class="sub" style="margin:0">まだ足跡の記録がありません。</p>'), '足跡 ' + as.length + 'か所') +
     fold('share', 'ジオグラフィカと共有', '<button class="btn p" data-a="dvgpx" data-v="gpx">この計画をジオグラフィカへ渡す（GPX）</button><button class="btn s" data-a="dvgpx" data-v="kml">KMLで書き出す</button><p class="note" style="margin:0">タツ・足跡などの地点と、囲む範囲・勢子の道の線が入ります。出てきた共有の画面で、ジオグラフィカを選びます。1か所だけ開くときは、地図でその地点を押して「ジオグラフィカで開く」を使います。</p>', 'GPX・KML') +
@@ -753,7 +759,7 @@ function drawMap() {
     (shown('r') ? S.routes : []).forEach((r) => L.polyline(r.pts, { color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(layer) && L.polyline(r.pts, { color: '#1A1A1A', weight: 3, dashArray: '2 8', lineCap: 'round', interactive: false }).addTo(layer) && L.polyline(r.pts, { color: '#000', weight: 28, opacity: 0 }).on('click', (e) => { L.DomEvent.stopPropagation(e); ui.trap = null; ui.pin = null; ui.sheet = { k: 'route', r: r.id }; save(); render(); }).addTo(layer));
     S.marks.filter((m) => shown('m:' + m.kind)).forEach(dm);
     }
-  drawDrv();
+  drawDrv(); dvRecDraw();
   if (map.getZoom() >= ZT) {
     if (ui.past && S.archive.length) S.archive[0].traps.forEach((t) => L.marker([t.lat, t.lon], { interactive: false, icon: icon('<span class="sym past ' + typeOf(t.type).shape + '"><span>' + esc(typeOf(t.type).ch) + '</span></span><span class="lab" style="color:#666">前期 ' + esc(t.name) + '</span>') }).addTo(layer));
   }
@@ -804,7 +810,7 @@ function startHere(low) {
   watchGo(low);
 }
 function watchGo(low) {
-  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, alt: p.coords.altitude, spd: p.coords.speed, hdg: p.coords.heading }; drawHere(); hudUp(); trkFix(); if (!first && ui.follow && map && ui.tab === 'map' && !ui.place) map.panTo([here.lat, here.lon]); if (first) { if (map && ui.tab === 'map') map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); ui.toast = ''; render(); } },
+  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, alt: p.coords.altitude, spd: p.coords.speed, hdg: p.coords.heading }; drawHere(); hudUp(); trkFix(); dvRecFix(); if (!first && ui.follow && map && ui.tab === 'map' && !ui.place) map.panTo([here.lat, here.lon]); if (first) { if (map && ui.tab === 'map') map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); ui.toast = ''; render(); } },
     (e) => {
       navigator.geolocation.clearWatch(watchId); watchId = null;
       if (e.code === 1) ui.sheet = { k: 'lochelp' };
@@ -877,7 +883,7 @@ function vSheet() {
   if (s.k === 'drop') { const ll = [s.lat, s.lon]; return hd('長押しした場所') +
     '<button class="fh solo" data-a="dropgo" data-v=""><span>罠を設置する</span><i>›</i></button>' +
     fold('mark', '目印を置く', mkByGrp((d) => '<button class="btn s" data-a="dropgo" data-v="' + esc(d.id) + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>'), '駐車地点・分岐・危険な所など') +
-    (drvCur() ? fold('drv', '巻狩りの計画に置く', '<div class="row wrap" style="gap:6px">' + DV_P.map((k) => '<button class="btn s" data-a="dropdrv" data-v="' + k[0] + '">' + k[1] + '</button>').join('') + '</div>', esc(drvCur().name)) : '') +
+    (drvCur() ? fold('drv', '巻狩り計画を追加・編集', '<p class="note" style="margin:0">この場所に追加するものを選びます。</p><div class="row wrap" style="gap:6px">' + DV_P.map((k) => '<button class="btn s" data-a="dropdrv" data-v="' + k[0] + '">' + k[1] + '</button>').join('') + '</div><button class="btn s" data-a="drv">計画の画面を開く（線を描く・道を記録する・消す）</button>', esc(drvCur().name)) : '') +
     fold('open', '他のアプリで開く', '<div class="g2"><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで道案内</a><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl(ll) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a></div>' + llRow(ll), 'Googleマップ・ジオグラフィカ・座標') +
     fromHere(ll); }
   if (s.k === 'drv' || s.k === 'drvpt' || s.k === 'drvln') return drvSheet(hd, s);
@@ -1098,6 +1104,9 @@ const act = {
   drvdel() { const d = drvCur(); if (!d) return; if (ui.delq !== 'drv:' + d.id) { ui.delq = 'drv:' + d.id; return; } ui.delq = null; S.drives = S.drives.filter((x) => x !== d); drvSet(''); ui.sheet = { k: 'drv' }; log('巻狩りの計画「' + d.name + '」を削除'); toast('計画を削除しました'); },
   dvput(el) { ui.place = { drv: el.dataset.v }; ui.sheet = null; ui.toast = ''; if (map && map.getZoom() < ZT) toast('地図を拡大してから、場所を決めてください'); },
   dropdrv(el) { const s = ui.sheet; if (!s || s.k !== 'drop') return; ui.sheet = { k: 'drvpt', nw: el.dataset.v, lat: s.lat, lon: s.lon }; },
+  dvrec() { const d = drvCur(); if (!d) return;
+    if (DVREC) { const r = DVREC, dv = S.drives.find((x) => x.id === r.id); DVREC = null; dvRecSave(); dvRecDraw(); if (dv && r.pts.length >= 2) { const st = Math.ceil(r.pts.length / 300); dv.lines.push({ id: uid(), k: 'walk', pts: r.pts.filter((p, i) => i % st === 0 || i === r.pts.length - 1), by: S.me }); log('巻狩りの計画「' + dv.name + '」に、見切りで歩いた道を追加'); toast('歩いた道を保存しました'); } else toast('動いた記録がなかったので、保存しませんでした'); ui.keep = true; return; }
+    DVREC = { id: d.id, pts: [] }; dvRecSave(); ui.sheet = null; if (!here) act.here(); else dvRecFix(); toast('歩いた道の記録を始めました。止めるときは「巻狩り編集」から'); },
   dvline(el) { ui.rkind = el.dataset.v; ui.place = 'route'; ui.rpts = []; ui.rstk = []; ui.free = true; ui.sheet = null; toast(dvL(ui.rkind)[1] + '：指でなぞって描き、「完了」を押します'); },
   dvq(el) { const s = ui.sheet; s.note = el.dataset.v; const w = document.getElementById('dvwho'); if (w) s.who = w.value; },
   dvsave() { const s = ui.sheet, d = drvCur(); if (!d) return; const w = document.getElementById('dvwho'), note = val('dvnote'); let p = s.p && d.pts.find((x) => x.id === s.p); if (!p) { p = { id: uid(), k: s.nw, lat: s.lat, lon: s.lon, by: S.me }; d.pts.push(p); log('巻狩りの計画「' + d.name + '」に' + dvP(p.k)[1] + 'を追加'); } p.note = note; if (w) p.who = w.value; ui.sheet = null; toast(dvName(d, p) + ' を保存しました'); },
