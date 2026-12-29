@@ -103,6 +103,7 @@ if (!S || !S.members) S = SOLO ? soloSeed() : API ? blank() : seed();
 if (!S.season) S.season = { start: D(-8), end: D(40) };
 if (!S.season.name) S.season.name = '今の猟期';
 if (!S.archive) S.archive = [];
+if (!S.seasons) S.seasons = [];   // 名前を付けて保存した猟期（期間）。代表が切り替える
 if (!S.marks) { S.marks = []; S.routes = []; S.markDefs = seed().markDefs; }
 if (!S.markDefs.some((d) => d.id === 'base')) S.markDefs.unshift({ id: 'base', label: '拠点', ch: '拠' });
 if (!S.leadRoles) S.leadRoles = ['代表', '副代表'];
@@ -130,6 +131,7 @@ const FB_DONE = [
   'ダブルタップ&スワイプでズームイン、アウトできるようにして',
   '罠を追加で、くくりや箱罠以外に駐車場も追加できるように',
   'マップ上にある、ボタンを消すボタンを作って',
+  '各猟期に関して、名前をつけれるようにして。また、複数の猟期を切り替えられるようにして',
   'スプレッドシートから読み込むとき、リンクを貼り付けて読み取るを押してもできるようにしてほしい。',
 ].map((t) => t.replace(/\s/g, ''));
 // 記号の形を選ぶ行（◯・□・▽ピン）。ピンは、とがった先が正確な場所を指す
@@ -222,7 +224,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-106';
+const VER = '12/30-107';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -520,7 +522,8 @@ function vSet0() {
   else if (waiting.length) h += '<h2>参加の申請</h2><p class="sub">' + waiting.length + '人が許可を待っています。</p>';
   h += '<p class="sub">許可できる人：' + esc(actives().filter((m) => canApprove(m)).map((m) => m.name).join('、')) + '<br>代表は、参加表で名前をタップして、許可できる人を増やせます。</p>';
   h += '<h2>猟期</h2><p class="sub">' + seasonLine() + '。猟期の期間は代表が決めます。猟期の外の日には参加や見回りを入力できません。</p>';
-  if (rep) h += '<div class="row wrap"><input class="inp" type="date" id="ps" value="' + S.season.start + '" aria-label="開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="pe" value="' + S.season.end + '" aria-label="終了日" style="flex:none;width:150px"><button class="btn s" style="height:44px" data-a="saveseason">期間を変える</button></div>' +
+  if (rep) h += '<div class="row"><input class="inp" id="pn" maxlength="12" value="' + esc(S.season.name || '') + '" placeholder="猟期の名前（例：令和8年度 狩猟期）" aria-label="猟期の名前"></div><div class="row wrap"><input class="inp" type="date" id="ps" value="' + S.season.start + '" aria-label="開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="pe" value="' + S.season.end + '" aria-label="終了日" style="flex:none;width:150px"><button class="btn s" style="height:44px" data-a="saveseason">名前と期間を保存</button></div>' +
+    '<p class="note" style="margin:0">名前を変えて保存すると、別の猟期として下の一覧に加わります（例：狩猟期、有害駆除）。</p>' + ((S.seasons || []).length > 1 ? '<b style="font-size:14px;display:block;margin-top:10px">猟期を切り替える</b>' + S.seasons.map((x) => { const cur = x.name === S.season.name; return '<div class="row" style="gap:6px"><button class="fh solo' + (cur ? '' : '') + '" style="flex:1' + (cur ? ';background:#1A1A1A;color:#fff' : '') + '" data-a="seasonuse" data-v="' + esc(x.name) + '"><span>' + (cur ? '✓ ' : '') + esc(x.name) + '<small' + (cur ? ' style="color:#DDD"' : '') + '>' + md(x.start) + '〜' + md(x.end) + '</small></span><i>' + (cur ? '使用中' : '›') + '</i></button>' + (cur ? '' : '<button class="btn s warn" style="flex:none;height:44px" data-a="seasondel" data-v="' + esc(x.name) + '">' + (ui.delq === 'sn:' + x.name ? '本当に消す' : '消す') + '</button>') + '</div>'; }).join('') + '<p class="note" style="margin:0">切り替えで変わるのは、名前と期間（入力できる日、参加表の範囲）です。罠や見回りの記録はそのまま残ります。</p>' : '') +
     (ui.ns ? '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>次の猟期を始める</b><p class="note" style="margin:0">今の猟期を締めて、新しい猟期を始めます。<br>・残すもの：罠の位置の記録（過去の猟期として見られます）、罠場、メンバー、役職、見回りの項目、アプリへの要望<br>・空にするもの：見回りチェック、参加表、振り分け、ToDo、買い物リスト、地図上の罠</p><input class="inp" id="nsn" maxlength="12" placeholder="次の猟期の名前（例：令和9年度）" aria-label="次の猟期の名前" style="flex:none"><div class="row wrap"><input class="inp" type="date" id="nss" value="' + D(0) + '" aria-label="次の猟期の開始日" style="flex:none;width:150px"><span>〜</span><input class="inp" type="date" id="nse" value="' + D(60) + '" aria-label="次の猟期の終了日" style="flex:none;width:150px"></div><div class="row wrap"><button class="btn warn go" data-a="ns2">今の猟期を締めて始める</button><button class="btn" data-a="ns0">やめる</button></div></div>' : '<button class="btn s" style="margin-top:10px" data-a="ns1">次の猟期を始める…</button>');
   if (S.archive.length) h += '<h2>過去の猟期の記録</h2>' + S.archive.map((a) => '<div class="log" style="font-size:14px;color:#1A1A1A">' + esc(a.name) + '（' + md(a.start) + '〜' + md(a.end) + '） ・ 罠の位置 ' + a.traps.length + '基</div>').join('') + '<p class="note">罠の位置は、罠場の地図の「前期の罠」ボタンで見られます。</p>';
   if (API && lead) { const op = S.fbOpen > Date.now(); h += '<h2>要望を開発担当に見せる</h2><p class="sub">ふだんは、アプリの外から要望を読めません。押してから1時間だけ、開発の担当が要望の文を読めます（名前は見せません）。</p>' + (op ? '<p class="note"><b>今は開いています</b>（' + new Date(S.fbOpen).getHours() + ':' + ('0' + new Date(S.fbOpen).getMinutes()).slice(-2) + ' まで）</p><button class="btn s" data-a="fbclose">今すぐ閉じる</button>' : '<button class="btn s" data-a="fbopen">1時間だけ見せる</button>'); }
@@ -997,7 +1000,7 @@ const act = {
     const n = val('nsn'), a = val('nss'), b = val('nse'); if (!n) return fail('次の猟期の名前を入れてください'); if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください');
     S.archive.unshift({ name: S.season.name, start: S.season.start, end: S.season.end, traps: S.traps.map((t) => ({ name: t.name, type: t.type, area: t.area, lat: t.lat, lon: t.lon, by: t.by, date: t.date, note: t.note })) });
     S.traps = []; S.checks = {}; S.join = {}; S.assign = {}; S.lists.forEach((l) => { if (l.id !== 'fb') l.items = []; });
-    S.season = { name: n, start: a, end: b }; ui.ns = false; log('猟期「' + n + '」を開始'); toast('「' + n + '」を始めました。前の猟期の罠の位置は記録に残っています');
+    S.season = { name: n, start: a, end: b }; if (!S.seasons.some((y) => y.name === n)) S.seasons.push({ name: n, start: a, end: b }); ui.ns = false; log('猟期「' + n + '」を開始'); toast('「' + n + '」を始めました。前の猟期の罠の位置は記録に残っています');
   },
   zin() { if (map) map.zoomIn(); }, zout() { if (map) map.zoomOut(); },
   cspan(el) { ui.cspan = +el.dataset.v; chkRight(); },
@@ -1095,7 +1098,9 @@ const act = {
   markhere() { if (!here) return; ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
   placehere() { if (!here) return; ui.sheet = { k: 'newtrap', lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
   savemap() { saveChiba(); }, savestop() { mapSaving = false; },
-  saveseason() { const a = val('ps'), b = val('pe'); if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください'); S.season = { start: a, end: b }; log('猟期の期間を ' + md(a) + '〜' + md(b) + ' に変更'); toast('猟期の期間を決めました' + (dayDiff(a, b) > 62 ? '（2か月を超えています）' : '')); },
+  seasonuse(el) { const x = (S.seasons || []).find((y) => y.name === el.dataset.v); if (!x || !isRep() || x.name === S.season.name) return; S.season = { name: x.name, start: x.start, end: x.end }; ui.delq = null; log('猟期を「' + x.name + '」に切り替え'); toast('猟期を「' + x.name + '」に切り替えました'); },
+  seasondel(el) { const n = el.dataset.v; if (!isRep() || n === S.season.name) return; if (ui.delq !== 'sn:' + n) { ui.delq = 'sn:' + n; return; } ui.delq = null; S.seasons = S.seasons.filter((y) => y.name !== n); log('猟期「' + n + '」を一覧から削除'); },
+  saveseason() { const a = val('ps'), b = val('pe'), n = val('pn') || S.season.name || '今の猟期'; if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください'); if (S.season.name !== '今の猟期' && !S.seasons.some((y) => y.name === S.season.name)) S.seasons.push({ name: S.season.name, start: S.season.start, end: S.season.end }); S.season = { name: n, start: a, end: b }; const ex = S.seasons.find((y) => y.name === n); if (ex) { ex.start = a; ex.end = b; } else S.seasons.push({ name: n, start: a, end: b }); log('猟期の期間を ' + md(a) + '〜' + md(b) + ' に変更'); toast('猟期の期間を決めました' + (dayDiff(a, b) > 62 ? '（2か月を超えています）' : '')); },
   trialrep() { S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); member(S.me).role = '代表'; toast('試用のため、あなたを代表にしました'); },
   hand1() { if (!val('handto')) return; const c = document.getElementById('handadm'); ui.handadm = !!(c && c.checked); ui.handover = val('handto'); }, hand0() { ui.handover = false; },
   hand2() { if (!isRep()) return fail('代表かアドミンだけができます'); const to = member(ui.handover); if (!to) return; const adm = isAdmin(); S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); if (!adm) member(S.me).role = ui.handadm ? ADMIN : ''; to.role = '代表'; log('代表を ' + to.name + ' に引き継いだ' + (!adm && ui.handadm ? '（' + S.me + ' はアドミンに）' : '')); ui.handover = false; toast('代表を ' + to.name + ' に引き継ぎました' + (!adm && ui.handadm ? '。あなたはアドミンです' : '')); ui.handadm = false; },
