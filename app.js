@@ -236,7 +236,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-122';
+const VER = '12/30-123';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -467,8 +467,8 @@ function vCheck() {
   });
   return h + '</table></div><div class="row wrap" style="margin-top:12px"><button class="btn s" style="height:44px" data-a="tab" data-v="map">＋ 罠を追加（地図で設置）</button>' + delBtn('trap').replace('>削除<', '>罠を削除<') + '</div><div style="margin-top:8px">' + delPanel('trap', S.traps.map((t) => ({ id: t.id, label: t.name + (t.gone ? '（外した）' : '') })), '選んだ罠を、見回りの記録ごと消します。地図からも消えます。30日以内なら「設定 → 罠・地図」から戻せます。罠が1つもなくなった罠場も一緒に消えます。消せるのは、置いた本人・代表・副代表です。') + '</div></div>';
 }
-const COLS = [['', '白'], ['#C0392B', '赤'], ['#F2C94C', '黄'], ['#2F8F5B', '緑'], ['#1F5FA8', '青'], ['#8E44AD', '紫']];
-const swatches = (cur, a, id) => '<span class="row" style="gap:6px">' + COLS.map((c) => '<button class="swc' + ((cur || '') === c[0] ? ' on' : '') + '" style="background:' + (c[0] || '#fff') + '" data-a="' + a + '" data-v="' + c[0] + '"' + (id ? ' data-id="' + id + '"' : '') + ' aria-label="' + c[1] + '"></button>').join('') + '</span>';
+const COLS = [['', '白'], ['#1A1A1A', '黒'], ['#C0392B', '赤'], ['#F2C94C', '黄'], ['#2F8F5B', '緑'], ['#1F5FA8', '青'], ['#8E44AD', '紫']];
+const swatches = (cur, a, id) => '<span class="row" style="gap:5px;flex-wrap:wrap;justify-content:flex-end">' + COLS.map((c) => '<button class="swc' + ((cur || '') === c[0] ? ' on' : '') + '" style="background:' + (c[0] || '#fff') + '" data-a="' + a + '" data-v="' + c[0] + '"' + (id ? ' data-id="' + id + '"' : '') + ' aria-label="' + c[1] + '"></button>').join('') + '</span>';
 function attrEditor() {
   if (!ui.attrEdit) return '<button class="btn s" style="margin-top:10px" data-a="attredit">項目を増やす・消す</button>';
   return '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:10px;display:flex;flex-direction:column;gap:10px"><b>項目を増やす・消す</b><p class="note" style="margin:0">色を付けた項目は、参加表のマスがその色になります（上にある項目が優先）。白は色なしです。</p>' +
