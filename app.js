@@ -142,7 +142,8 @@ function shapeRows(kind, list) {
   return '<b style="font-size:14px;display:block;margin-top:10px">地図の記号の形</b><p class="note" style="margin:2px 0 6px">「▽ピン」はとがった先、「×」は交わる点が、正確な場所を指します。</p>' + list.map((d) => '<div class="row" style="min-height:44px;border-bottom:1px solid #EEE;gap:6px"><span style="flex:1;font-size:15px">' + esc(d.label) + '</span>' + opts.map((o) => '<button class="btn s' + ((d.shape || 's') === o[0] ? ' p' : ' dim') + '" style="height:36px;padding:0 10px" data-a="shape" data-k="' + kind + '" data-id="' + esc(d.id) + '" data-v="' + o[0] + '" aria-pressed="' + ((d.shape || 's') === o[0]) + '">' + o[1] + '</button>').join('') + '</div>').join('');
 }
 function fbAuto() { const l = (S.lists || []).find((x) => x.id === 'fb'); if (!l) return; l.items.forEach((i) => { if (!i.auto && FB_DONE.includes(String(i.text || '').replace(/\s/g, ''))) { i.auto = 1; if (!i.done) { i.done = true; i.doneBy = 'AI'; } } }); }
-function fixNames() { fbAuto(); trashClean();  S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
+function fixNames() { fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
+   S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
   // 圏外で別々に付いて重なった番号は、後から設置したほうを振り直す
   const seen = {}; S.traps.slice().sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1)).forEach((t) => { const k = t.area + '/' + t.no; if (seen[k]) { t.no = Math.max(0, ...S.traps.filter((x) => x.area === t.area).map((x) => x.no || 0)) + 1; const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; } seen[t.area + '/' + t.no] = 1; }); }
 const save = () => { fixNames(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 保存できない環境でも動かす */ } syncAfterSave(); };
@@ -214,7 +215,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-102';
+const VER = '12/29-103';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -1234,7 +1235,7 @@ const act = {
   rename() { const n = val('rename'); if (!n || n === S.me) return; if (API) return syncRename(n); if (S.members.some((m) => m.name !== S.me && norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています'); const old = S.me; member(old).name = n; S.me = n; Object.values(S.join).forEach((j) => { if (j[old]) { j[n] = true; delete j[old]; } }); Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { g.members = g.members.map((x) => (x === old ? n : x)); })); toast('ニックネームを変えました'); },
   addrole() { const n = val('newrole'), c = document.getElementById('newrolelead'); if (!n) return fail('役職の名前を入れてください'); if (S.roles.includes(n) || norm(n) === norm(ADMIN)) return fail('その役職はすでにあります'); S.roles.push(n); if (c && c.checked) S.leadRoles.push(n); log('役職「' + n + '」を追加' + (c && c.checked ? '（役職を付けられる）' : '')); },
   leadrole(el) { const r = el.dataset.v; if (S.leadRoles.includes(r)) { if (myRole() === r) return fail('自分の役職の権限は外せません'); S.leadRoles = S.leadRoles.filter((x) => x !== r); } else S.leadRoles.push(r); log('役職「' + r + '」の権限を変更'); },
-  addtype() { const n = val('newtype'); if (!n) return; S.types.push({ id: uid(), label: n, ch: n.slice(0, 1), shape: 'c' }); log('罠の種類「' + n + '」を追加'); },
+  addtype() { const n = val('newtype'); if (!n) return; S.types.push({ id: uid(), label: n, ch: n.slice(0, 1), shape: 'v', sh2: 1 }); log('罠の種類「' + n + '」を追加'); },
   trapdel(el) { const id = el.dataset.t, t = S.traps.find((x) => x.id === id); if (!t) return; if (!canDelTrap(t)) return fail('置いた人か、代表・副代表だけが消せます'); if (ui.delq !== 'trap:' + id) { ui.delq = 'trap:' + id; return; } ui.delq = null; dropTraps([id]); ui.sheet = null; ui.trap = null; toast('罠を削除しました（30日以内なら、設定から戻せます）'); },
   photo(el) { ui.delq = null; ui.sheet = { k: 'photo', p: el.dataset.v }; },
   phback(el) { ui.delq = null; ui.sheet = S.traps.some((t) => t.id === el.dataset.v) ? { k: 'trap', t: el.dataset.v } : null; },
