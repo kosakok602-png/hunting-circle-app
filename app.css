@@ -146,3 +146,6 @@ nav{z-index:1200}.sheet{z-index:1250}.toast{z-index:1300}
 .ph.add{display:flex;align-items:center;justify-content:center;text-align:center;border:1.5px dashed #1A1A1A;background:#fff;color:#1A1A1A;font-weight:700;font-size:14px;line-height:1.3}
 .sheet>*{flex-shrink:0}
 .tkdot{display:inline-block;width:16px;height:16px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #1A1A1A;position:absolute;left:0;top:0;transform:translate(-50%,-50%);flex:none}
+.sym.v{border-radius:50% 50% 50% 0;transform:rotate(-45deg);margin:-43.5px 0 0 -18px}
+.sym.v>span{display:inline-block;transform:rotate(45deg)}
+.sym.past.v{margin:-36px 0 0 -15px}
