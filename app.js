@@ -241,7 +241,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-133';
+const VER = '12/30-134';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -1047,9 +1047,9 @@ function moveMember(name, gid) {
 const act = {
   fb() { ui.tab = 'list'; ui.list = 'fb'; },
   past() { ui.past = !ui.past; },
-  ns1() { ui.ns = true; }, ns0() { ui.ns = false; },
+  ns1() { if (!isRep()) return fail('猟期を変えられるのは、代表とアドミンだけです'); ui.ns = true; }, ns0() { ui.ns = false; },
   ns2() {
-    const n = val('nsn'), a = val('nss'), b = val('nse'); if (!n) return fail('次の猟期の名前を入れてください'); if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください');
+    if (!isRep()) return fail('猟期を変えられるのは、代表とアドミンだけです'); const n = val('nsn'), a = val('nss'), b = val('nse'); if (!n) return fail('次の猟期の名前を入れてください'); if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください');
     S.archive.unshift({ name: S.season.name, start: S.season.start, end: S.season.end, traps: S.traps.map((t) => ({ name: t.name, type: t.type, area: t.area, lat: t.lat, lon: t.lon, by: t.by, date: t.date, note: t.note })) });
     S.traps = []; S.checks = {}; S.join = {}; S.assign = {}; S.lists.forEach((l) => { if (l.id !== 'fb') l.items = []; });
     S.season = { name: n, start: a, end: b }; if (!S.seasons.some((y) => y.name === n)) S.seasons.push({ name: n, start: a, end: b }); ui.ns = false; log('猟期「' + n + '」を開始'); toast('「' + n + '」を始めました。前の猟期の罠の位置は記録に残っています');
@@ -1167,7 +1167,7 @@ const act = {
   savemap() { saveChiba(); }, savestop() { mapSaving = false; },
   seasonuse(el) { const x = (S.seasons || []).find((y) => y.name === el.dataset.v); if (!x || !isRep() || x.name === S.season.name) return; S.season = { name: x.name, start: x.start, end: x.end }; ui.delq = null; log('猟期を「' + x.name + '」に切り替え'); toast('猟期を「' + x.name + '」に切り替えました'); },
   seasondel(el) { const n = el.dataset.v; if (!isRep() || n === S.season.name) return; if (ui.delq !== 'sn:' + n) { ui.delq = 'sn:' + n; return; } ui.delq = null; S.seasons = S.seasons.filter((y) => y.name !== n); log('猟期「' + n + '」を一覧から削除'); },
-  saveseason() { const a = val('ps'), b = val('pe'), n = val('pn') || S.season.name || '今の猟期'; if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください'); if (S.season.name !== '今の猟期' && !S.seasons.some((y) => y.name === S.season.name)) S.seasons.push({ name: S.season.name, start: S.season.start, end: S.season.end }); S.season = { name: n, start: a, end: b }; const ex = S.seasons.find((y) => y.name === n); if (ex) { ex.start = a; ex.end = b; } else S.seasons.push({ name: n, start: a, end: b }); log('猟期の期間を ' + md(a) + '〜' + md(b) + ' に変更'); toast('猟期の期間を決めました' + (dayDiff(a, b) > 62 ? '（2か月を超えています）' : '')); },
+  saveseason() { if (!isRep()) return fail('猟期を変えられるのは、代表とアドミンだけです'); const a = val('ps'), b = val('pe'), n = val('pn') || S.season.name || '今の猟期'; if (!a || !b || a > b) return fail('開始日と終了日を正しく入れてください'); if (S.season.name !== '今の猟期' && !S.seasons.some((y) => y.name === S.season.name)) S.seasons.push({ name: S.season.name, start: S.season.start, end: S.season.end }); S.season = { name: n, start: a, end: b }; const ex = S.seasons.find((y) => y.name === n); if (ex) { ex.start = a; ex.end = b; } else S.seasons.push({ name: n, start: a, end: b }); log('猟期の期間を ' + md(a) + '〜' + md(b) + ' に変更'); toast('猟期の期間を決めました' + (dayDiff(a, b) > 62 ? '（2か月を超えています）' : '')); },
   trialrep() { S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); member(S.me).role = '代表'; toast('試用のため、あなたを代表にしました'); },
   hand1() { if (!val('handto')) return; const c = document.getElementById('handadm'); ui.handadm = !!(c && c.checked); ui.handover = val('handto'); }, hand0() { ui.handover = false; },
   hand2() { if (!isRep()) return fail('代表かアドミンだけができます'); const to = member(ui.handover); if (!to) return; const adm = isAdmin(); S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); if (!adm) member(S.me).role = ui.handadm ? ADMIN : ''; to.role = '代表'; log('代表を ' + to.name + ' に引き継いだ' + (!adm && ui.handadm ? '（' + S.me + ' はアドミンに）' : '')); ui.handover = false; toast('代表を ' + to.name + ' に引き継ぎました' + (!adm && ui.handadm ? '。あなたはアドミンです' : '')); ui.handadm = false; },
