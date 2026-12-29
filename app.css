@@ -158,3 +158,10 @@ nav{z-index:1200}.sheet{z-index:1250}.toast{z-index:1300}
 .aim{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:650;pointer-events:none;background:linear-gradient(#C0392B,#C0392B) center/2px 100% no-repeat,linear-gradient(#C0392B,#C0392B) center/100% 2px no-repeat;filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff)}
 .aim::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border:2px solid #C0392B;border-radius:50%;background:rgba(255,255,255,.6);box-sizing:border-box}
 .mleg{pointer-events:auto}
+.fold{border:1.5px solid #1A1A1A;border-radius:12px;overflow:hidden;background:#fff}
+.fh{width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;background:#fff;border:0;font-size:16px;font-weight:700;text-align:left;color:#1A1A1A}
+.fh small{display:block;font-size:12px;font-weight:400;color:#666;margin-top:1px}
+.fh i{font-style:normal;font-size:16px;flex:none}
+.fh.solo{border:1.5px solid #1A1A1A;border-radius:12px}
+.fold.on>.fh{background:#1A1A1A;color:#fff}.fold.on>.fh small{color:#DDD}
+.fb{padding:12px;display:flex;flex-direction:column;gap:10px;border-top:1.5px solid #1A1A1A}
