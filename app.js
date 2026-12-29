@@ -1,5 +1,5 @@
 // 狩猟サークルアプリ 試作版。入力はこの端末のブラウザ（localStorage）にだけ保存する。
-const KEY = API ? 'hunting-circle-live-v2' : 'hunting-circle-trial-v4';
+const KEY = SOLO ? 'hunting-circle-solo-v1' : API ? 'hunting-circle-live-v2' : 'hunting-circle-trial-v4';
 const D = (o = 0) => { const d = new Date(); d.setDate(d.getDate() + o); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const md = (k) => { const p = k.split('-'); return +p[1] + '/' + +p[2]; };
 const wd = (k) => '日月火水木金土'[new Date(k + 'T00:00:00').getDay()];
@@ -97,7 +97,9 @@ let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
 // スプレッドシートにつないだときは、見本を入れずに空から始める
 function blank() { const s = seed(); s.members = []; s.areas = []; s.traps = []; s.marks = []; s.routes = []; s.checks = {}; s.join = {}; s.assign = {}; s.log = []; s.archive = []; s.lists.forEach((l) => { l.items = []; }); s.season = { name: '今の猟期', start: D(0), end: D(60) }; return s; }
-if (!S || !S.members) S = API ? blank() : seed();
+// 個人用：この端末だけに保存する、自分ひとりの場所。サークルの記録とは別に持つ
+function soloSeed() { const s = blank(); let n = 'わたし'; try { n = localStorage.getItem('hc-solo-nick') || n; } catch (e) { /* 既定の名前 */ } s.me = n; s.members = [{ name: n, role: '代表', attrs: {} }]; s.season = { name: '今の猟期', start: D(0), end: D(120) }; return s; }
+if (!S || !S.members) S = SOLO ? soloSeed() : API ? blank() : seed();
 if (!S.season) S.season = { start: D(-8), end: D(40) };
 if (!S.season.name) S.season.name = '今の猟期';
 if (!S.archive) S.archive = [];
@@ -118,6 +120,7 @@ const FB_DONE = [
   '各ポイントに対して、ジオグラフィカとGoogleで書き出しができるようにする',
   '参加票に関して、Googleスプシと連携',
   'Googleマップだけじゃなくジオグラフィカにも飛べるようにして',
+  'グループ使用と個人使用を分けたい',
   'マップのピン刺し',
   'ピンの形を、地点が正確にわかるように、フキダシのような形に変更してほしい',
   'マップのピン刺しGoogleマップのように画面を長押しで、登録したいです',
@@ -197,7 +200,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-85';
+const VER = '12/29-86';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -252,7 +255,7 @@ function sunBox() {
   return '<div style="border:1px solid #DDD;border-radius:12px;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 14px;font-size:15px"><b style="grid-column:1/-1;font-size:13px">千葉県（千葉市）の日の出・日の入り</b>' + row(0, '今日') + row(1, '明日') + '</div>';
 }
 function vHome() {
-  let h = '<div class="pad"><div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + joinBox() + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
+  let h = '<div class="pad">' + (SOLO ? '<div class="row" style="justify-content:space-between;background:#1A1A1A;color:#fff;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:14px"><b>個人用（このスマホだけ）</b><button class="btn s" style="height:34px;white-space:nowrap;flex:none" data-a="solo">サークルに戻る</button></div>' : '') + '<div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + joinBox() + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
   [[0, '今日'], [1, '明日']].forEach((p) => {
     const m = groupOfMe(D(p[0]));
     if (m && m.done) {
@@ -467,6 +470,7 @@ function vSet() {
   const parts = raw.split(/(?=<h2[ >])/).slice(1), by = {}; SET_G.forEach((g) => { by[g[0]] = ''; });
   const mail = typeof SY !== 'undefined' && SY.email ? SY.email : '';
   parts.forEach((p) => { const t = (p.match(/<h2[^>]*>([^<]*)/) || [])[1] || '', g = SET_G.find((x) => x[3].some((k) => t.indexOf(k) === 0)) || SET_G[SET_G.length - 1]; by[g[0]] += p; if (t === 'ニックネーム') by.acct += '<h2>メールアドレス</h2><p class="sub" style="margin:0">' + (mail ? '<b style="color:#1A1A1A;font-size:15px;word-break:break-all">' + esc(mail) + '</b><br>' : '') + '本人確認用です。ほかの人には見えません。' + (API ? '変えるときは、下の「ログインし直す」から別のメールアドレスで登録します（別の人として扱われます）。' : '試用中は保存していません。') + '</p>'; });
+  by.acct += '<h2>' + (SOLO ? 'サークルに戻る' : '個人用に切り替える') + '</h2><p class="sub">' + (SOLO ? '今は個人用です。サークルの記録はそのまま残っています。' : 'サークルとは別に、自分だけの罠や目印を記録する場所です。このスマホの中だけに保存され、ほかの人には見えません。サークルの記録はそのまま残り、いつでも戻れます。') + '</p><button class="btn ' + (SOLO ? 'p' : 's') + '" data-a="solo">' + (SOLO ? 'サークルに戻る' : '個人用に切り替える') + '</button>';
   const lk = S.links || {}, lead = isLead(), gl = (u) => /^https:\/\/(docs|drive)\.google\.com\//.test(u || '');
   by.link = '<p class="sub" style="margin:8px 0 0">サークルで使っているファイルを開きます。開けるのは、そのファイルを見る権限をもらっている人だけです。</p><div class="row wrap" style="margin-top:8px">' + (gl(lk.sheet) ? '<a class="btn" href="' + esc(lk.sheet) + '" target="_blank" rel="noopener">スプレッドシートを開く ›</a>' : '') + (gl(lk.doc) ? '<a class="btn" href="' + esc(lk.doc) + '" target="_blank" rel="noopener">ドキュメントを開く ›</a>' : '') + '</div>' + (!gl(lk.sheet) && !gl(lk.doc) ? '<p class="note" style="margin:0">まだ登録されていません。' + (lead ? '下の欄にURLを入れてください。' : '代表か、役職を付けられる人が登録できます。') + '</p>' : '') +
     (lead ? '<h2>リンクを登録する</h2><p class="sub">Googleスプレッドシート・ドキュメントで「共有」→「リンクをコピー」したものを貼ります。</p><input class="inp" id="lksheet" style="margin-bottom:8px" value="' + esc(lk.sheet || '') + '" placeholder="スプレッドシートのURL" aria-label="スプレッドシートのURL"><input class="inp" id="lkdoc" style="margin-bottom:8px" value="' + esc(lk.doc || '') + '" placeholder="ドキュメント（写真など）のURL" aria-label="ドキュメントのURL"><button class="btn s" data-a="savelinks">リンクを保存</button><p class="note">登録したURLは、ログインした全員に共有されます。会員のメールアドレスが入ったシートは、見せたい人だけに共有してください。</p>' : '');
@@ -498,7 +502,7 @@ function vSet0() {
     tgs.map((g) => { const mine = g.by === S.me || lead; return '<div style="border-bottom:1px solid #EEE;padding:8px 0"><div class="row"><b style="flex:1">' + esc(g.name) + '</b>' + (mine ? '<button class="btn s" data-a="tgedit" data-v="' + g.id + '">' + (ui.tgEdit === g.id ? '閉じる' : 'メンバーを変える') + '</button>' + (ui.delq === 'tg:' + g.id ? '<button class="btn s warn go" data-a="tgdel" data-v="' + g.id + '">本当に消す</button>' : '<button class="btn s" data-a="tgdel" data-v="' + g.id + '" aria-label="' + esc(g.name) + 'を消す">×</button>') : '') + '</div><span style="font-size:14px;color:#666">' + esc(g.members.join('、')) + '</span></div>'; }).join('') +
     '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>' + (tgE ? '「' + esc(tgE.name) + '」のメンバーを変える' : '新しいグループを作る') + '</b>' + (tgE ? '' : '<input class="inp" id="tgname" maxlength="12" placeholder="グループの名前　例：A班" aria-label="グループの名前">') + '<div class="row wrap">' + actives().map((m) => '<label class="btn s" style="display:inline-flex;align-items:center;gap:6px;font-weight:400"><input type="checkbox" data-tg="' + esc(m.name) + '"' + ((tgE ? tgE.members.includes(m.name) : m.name === S.me) ? ' checked' : '') + ' style="width:20px;height:20px">' + esc(m.name) + '</label>').join('') + '</div><button class="btn' + (tgE ? ' p' : '') + '" data-a="tgsave">' + (tgE ? 'このメンバーで保存' : 'グループを作る') + '</button></div>';
   if (rep || admins.length) h += '<h2>アドミン（アプリ管理者）</h2><p class="sub">アドミンは、代表と同じことが全部できます（猟期・役職・削除・要望の公開など）。アプリの世話をする人のための役職で、サークルの代表とは別です。任命と解除は、アドミンだけができます。</p>' + (admins.length ? admins.map((m) => '<div class="row" style="min-height:48px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + (m.name === S.me ? '（あなた）' : '') + '</span>' + (adm ? (ui.delq === 'adm:' + m.name ? '<button class="btn s warn go" data-a="admoff" data-v="' + esc(m.name) + '">本当に外す</button><button class="btn s" data-a="delx0">やめる</button>' : '<button class="btn s" data-a="admoff" data-v="' + esc(m.name) + '">外す</button>') : '') + '</div>').join('') : '<p class="note" style="margin:0">今はいません。代表が引き継ぐときに、「アドミンとして残る」にチェックを入れるとなれます。</p>') + (adm && others.filter((m) => m.role !== ADMIN && m.role !== '代表').length ? '<div class="row" style="margin-top:8px"><select class="inp" id="admwho" aria-label="アドミンにする人">' + others.filter((m) => m.role !== ADMIN && m.role !== '代表').map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="admon">アドミンにする</button></div>' : '');
-  else if (!API) h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
+  else if (!API && !SOLO) h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
   h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button>' + delBtn('type') + '</div><div style="margin-top:8px">' + delPanel('type', S.types.map((t) => ({ id: t.id, label: t.label })), '使っている罠がある種類は消せません。') + '</div>' + shapeRows('type', S.types) +
     '<h2>罠をまとめて読み込む（CSV）</h2><p class="sub">表のファイル（CSV）から、罠を一度に入れます。1行が罠1基です。見出しは <b>罠場, 種類, 緯度, 経度, メモ</b>（緯度と経度は必須）。このアプリで書き出したCSVも、そのまま読めます。</p><div class="row wrap"><label class="btn s" style="display:inline-flex;align-items:center;cursor:pointer">CSVファイルを選ぶ<input type="file" id="gpxin" accept=".csv,.txt,.tsv,text/csv,text/plain,.gpx,.kml" style="display:none"></label><button class="btn s" data-a="gpxout" data-v="csv">今の罠をCSVで書き出す</button></div><p class="note">読み込んだあと、入れる罠場と種類を確かめる画面が出ます。すでに同じ場所にある罠は飛ばします。</p>' +
     (['代表', '副代表', ADMIN].includes(myRole()) ? '<h2>罠をすべて削除</h2><p class="sub">今の猟期の罠（' + S.traps.length + '基）と、その見回りの記録を、全員の画面から消します。罠場の名前、目印、道筋は残ります。代表と副代表だけができます。</p>' + (ui.wipe ? '<p class="warnbox" style="border:2px solid #A32A1E;border-radius:12px;padding:10px;color:#A32A1E;font-weight:700;font-size:14px;margin:0 0 8px">30日以内なら、下の「削除した罠を戻す」から1基ずつ戻せます。まとめて戻したいときのために、先に「今の罠をCSVで書き出す」で控えを取っておくと安心です。</p><div class="row wrap"><button class="btn warn go" data-a="wipe2">本当に ' + S.traps.length + ' 基をすべて削除する</button><button class="btn" data-a="wipe0">やめる</button></div>' : '<button class="btn s warn" data-a="wipe1"' + (S.traps.length ? '' : ' disabled') + '>今の猟期の罠をすべて削除…</button>') : '') +
@@ -507,7 +511,7 @@ function vSet0() {
     '<h2>位置情報</h2><p class="sub">現在地が出ないときは、ここから設定の手順を開けます。</p><button class="btn s" data-a="lochelp">位置情報の設定を開く</button>' +
     verLine() +
     '<h2>変更の履歴</h2>' + (S.log.length ? S.log.slice(0, 20).map((l) => '<div class="log">' + new Date(l.t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' ' + esc(l.by) + '：' + esc(l.what) + '</div>').join('') : '<p class="sub">まだありません</p>') +
-    (API ? '<h2>共有</h2><p class="sub">入力はスプレッドシートに保存され、全員に届きます。圏外のあいだはスマホにためて、つながると自動で送ります。' + (SY.out.length ? '未送信 ' + SY.out.length + '件。' : '') + '</p><div class="row wrap"><button class="btn s" data-a="syncnow">今すぐ更新</button><button class="btn s" data-a="relogin">ログアウト</button></div>' : '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn go" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>')) + '</div>';
+    (SOLO ? '<h2>個人用のデータ</h2><p class="sub">入力はこのスマホの中だけに保存され、ほかの人には届きません。機種変更やブラウザのデータ消去で消えるので、地図の「目印など」→「ほかのアプリと連携」でときどき書き出しておくと安心です。</p>' : API ? '<h2>共有</h2><p class="sub">入力はスプレッドシートに保存され、全員に届きます。圏外のあいだはスマホにためて、つながると自動で送ります。' + (SY.out.length ? '未送信 ' + SY.out.length + '件。' : '') + '</p><div class="row wrap"><button class="btn s" data-a="syncnow">今すぐ更新</button><button class="btn s" data-a="relogin">ログアウト</button></div>' : '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn go" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>')) + '</div>';
   return h;
 }
 function vMap() {
@@ -908,6 +912,7 @@ const act = {
   geo() { ui.toast = ''; ui.sheet = ui.sheet && ui.sheet.k === 'geo' ? null : { k: 'geo' }; },
   fold(el) { const s = ui.sheet; if (!s) return; s.open = s.open === el.dataset.v ? null : el.dataset.v; ui.del = null; ui.delq = null; ui.keep = true; },
   mshape(el) { const m = S.marks.find((x) => x.id === el.dataset.id); if (!m) return; m.shape = el.dataset.v; ui.keep = true; log('目印の記号の形を変更'); },
+  solo() { try { if (SOLO) localStorage.removeItem('hc-solo'); else { localStorage.setItem('hc-solo', '1'); if (S.me) localStorage.setItem('hc-solo-nick', S.me); } } catch (e) { return fail('このブラウザでは切り替えられません'); } save(); location.reload(); },
   tshape(el) { const t = S.traps.find((x) => x.id === el.dataset.id); if (!t) return; t.shape = el.dataset.v; ui.keep = true; log('罠「' + t.name + '」の記号の形を変更'); },
   newshape(el) { const s = ui.sheet; if (!s) return; const keep = { tarea: val('tarea'), tareanew: val('tareanew'), ttype: val('ttype'), tnote: val('tnote') }; s.shape = el.dataset.v; s.newa = keep.tarea === '__new'; ui.keep = true; setTimeout(() => { ['tareanew', 'ttype', 'tnote'].forEach((k) => { const e = document.getElementById(k); if (e && keep[k]) e.value = keep[k]; }); const a = document.getElementById('tarea'); if (a && keep.tarea) a.value = keep.tarea; }, 0); },
   shape(el) { const d = (el.dataset.k === 'type' ? S.types : S.markDefs).find((x) => x.id === el.dataset.id); if (!d || d.shape === el.dataset.v) return; d.shape = el.dataset.v; ui.keep = true; log('「' + d.label + '」の記号の形を変更'); },

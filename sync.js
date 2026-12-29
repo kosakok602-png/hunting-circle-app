@@ -1,5 +1,7 @@
 // スプレッドシートとの送受信。圏外のあいだの変更はスマホにためておき、つながったら送る。
-const API = window.HC_API || '';
+const SOLO = (() => { try { return localStorage.getItem('hc-solo') === '1'; } catch (e) { return false; } })();
+// 個人用のあいだは、スプレッドシートにつながない
+const API = SOLO ? '' : (window.HC_API || '');
 const SKEY = 'hc-sync-v2';
 let SY = { token: '', trust: true, email: '', nick: '', step: '', rev: 0, pulled: false, base: {}, out: [], status: '' };
 try { SY = Object.assign(SY, JSON.parse(localStorage.getItem(SKEY)) || {}); } catch (e) { /* 初回 */ }
