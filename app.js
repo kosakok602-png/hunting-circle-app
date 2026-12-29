@@ -143,6 +143,7 @@ const FB_DONE = [
   'ハンターマップについて、千葉県全域を反映して欲しい。あと、可能なら解像度も上げて欲しい(マップを重ねるのではなく、千葉県庁のホームページから詳細なデータを取得できないかな)',
   'そのほかの機能の中にある「ボタンを消す」は消して欲しい',
   'エサを撒いている箱罠とそうでない箱罠が一目でわかるようにしてほしい',
+  '箱罠に関して、箱罠の名前は1つずつ登録できるようにし、グループ化しないようにして',
   'スプレッドシートから読み込むとき、リンクを貼り付けて読み取るを押してもできるようにしてほしい。',
 ].map((t) => t.replace(/\s/g, ''));
 // 記号の形を選ぶ行（◯・□・▽ピン）。ピンは、とがった先が正確な場所を指す
@@ -162,9 +163,9 @@ function shapeRows(kind, list) {
 }
 function fbAuto() { const l = (S.lists || []).find((x) => x.id === 'fb'); if (!l) return; l.items.forEach((i) => { if (!i.auto && FB_DONE.includes(String(i.text || '').replace(/\s/g, ''))) { i.auto = 1; if (!i.done) { i.done = true; i.doneBy = 'AI'; } } }); }
 function fixNames() { fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
-   S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
+   S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; });   // 自分の名前を付けた罠（箱罠など）は、その名前で出す
   // 圏外で別々に付いて重なった番号は、後から設置したほうを振り直す
-  const seen = {}; S.traps.slice().sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1)).forEach((t) => { const k = t.area + '/' + t.no; if (seen[k]) { t.no = Math.max(0, ...S.traps.filter((x) => x.area === t.area).map((x) => x.no || 0)) + 1; const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; } seen[t.area + '/' + t.no] = 1; }); }
+  const seen = {}; S.traps.slice().sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1)).forEach((t) => { const k = t.area + '/' + t.no; if (seen[k]) { t.no = Math.max(0, ...S.traps.filter((x) => x.area === t.area).map((x) => x.no || 0)) + 1; const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; } seen[t.area + '/' + t.no] = 1; }); }
 const save = () => { fixNames(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 保存できない環境でも動かす */ } syncAfterSave(); };
 const log = (what) => { S.log.unshift({ t: Date.now(), by: S.me, what: what }); S.log = S.log.slice(0, 60); };
 
@@ -235,7 +236,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-119';
+const VER = '12/30-120';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -878,7 +879,7 @@ function vSheet() {
   }
   if (s.k === 'trap') {
     const t = S.traps.find((x) => x.id === s.t), ll = [t.lat, t.lon];
-    return hd(esc(t.name)) + (/箱/.test(typeOf(t.type).label) || t.bait ? '<button class="btn' + (t.bait ? ' p' : '') + '" style="width:100%;margin-bottom:10px" data-a="bait" aria-pressed="' + !!t.bait + '">' + (t.bait ? '🌾 エサをまいている（押すと「まいていない」にする）' : 'エサをまいていない（押すと「まいている」にする）') + '</button>' : '') + '<div class="kv"><span>わなの種類</span><span>' + esc(typeOf(t.type).label) + '</span><span>状態</span><span>' + (t.gone ? '地図から外した' : stateWord[trapState(t)]) + '</span><span>わなの設置日</span><span>' + md(t.date) + '</span><span>わなの設置者</span><span>' + esc(t.by) + '</span><span>罠場</span><span>' + esc((areaOf(t.area) || {}).name) + '</span><span>その他</span><span>' + (esc(t.note) || 'なし') + '</span></div>' +
+    return hd(esc(t.name)) + (/箱/.test(typeOf(t.type).label) || t.bait ? '<button class="btn' + (t.bait ? ' p' : '') + '" style="width:100%;margin-bottom:10px" data-a="bait" aria-pressed="' + !!t.bait + '">' + (t.bait ? '🌾 エサをまいている（押すと「まいていない」にする）' : 'エサをまいていない（押すと「まいている」にする）') + '</button>' : '') + (/箱/.test(typeOf(t.type).label) || t.own ? '<div class="row" style="margin-bottom:4px"><input class="inp" id="town" maxlength="16" value="' + esc(t.own || '') + '" placeholder="この罠だけの名前（例：竹やぶ奥）" aria-label="この罠だけの名前"><button class="btn s" style="height:44px" data-a="trapown">名前を保存</button></div><p class="note" style="margin:0 0 10px">空にして保存すると「罠場の名前-番号」に戻ります。<b style="color:#B3261E">実名は書かないでください。</b></p>' : '') + '<div class="kv"><span>わなの種類</span><span>' + esc(typeOf(t.type).label) + '</span><span>状態</span><span>' + (t.gone ? '地図から外した' : stateWord[trapState(t)]) + '</span><span>わなの設置日</span><span>' + md(t.date) + '</span><span>わなの設置者</span><span>' + esc(t.by) + '</span><span>罠場</span><span>' + esc((areaOf(t.area) || {}).name) + '</span><span>その他</span><span>' + (esc(t.note) || 'なし') + '</span></div>' +
       '<div class="phs">' + photosOf(t.id).map((p) => { const u = phUrl(p); return '<button class="ph" data-a="photo" data-v="' + p.id + '" aria-label="写真' + (p.note ? '：' + esc(p.note) : '') + '">' + (u ? '<img src="' + u + '" alt="">' : '<span>読み込み中</span>') + (p.note ? '<b>' + esc(p.note) + '</b>' : '') + '</button>'; }).join('') + '<label class="ph add">＋<br>写真<input type="file" id="phin" data-t="' + t.id + '" accept="image/*" multiple style="display:none"></label></div>' +
       '<div class="g2"><a class="btn p" href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn" data-a="' + (ui.tab === 'map' ? 'tocheck' : 'tomap') + '" data-t="' + t.id + '">' + (ui.tab === 'map' ? '見回りを入力' : '地図で場所を見る') + '</button></div><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl(ll) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a>' + fromHere(ll) + '<button class="btn s" data-a="hist" data-t="' + t.id + '">見回りの履歴を見る（' + Object.keys(S.checks[t.id] || {}).length + '日分）</button>' +
       fold('edit', 'この罠を編集', trapShapeRow(t.shape || typeOf(t.type).shape || 'c', 'tshape', t.id) + '<p class="note" style="margin:0">グループ（罠場）を変える：地図の位置はそのまま</p><div class="row"><select class="inp" id="mvarea" aria-label="グループ（罠場）を変える">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (!s.ren && a.id === t.area ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '<option value="__ren"' + (s.ren ? ' selected' : '') + '>✎ 名前を変更（' + esc((areaOf(t.area) || {}).name) + '）</option></select><button class="btn s" id="mvbtn" style="height:44px' + (s.ren ? ';display:none' : '') + '" data-a="mvtrap" data-t="' + t.id + '">グループを変更</button></div><div class="row" id="renrow"' + (s.ren ? '' : ' style="display:none"') + '><input class="inp" id="renarea" maxlength="10" value="' + esc((areaOf(t.area) || {}).name) + '" aria-label="グループの新しい名前"><button class="btn p s" style="height:44px" data-a="arename2" data-t="' + t.id + '">名前を変更</button></div>' + (t.gone ? '' : '<button class="btn s" data-a="markmove" data-v="' + t.id + '">地図上の位置を動かす</button>') + llRow(ll), '形・グループ・位置・座標') +
@@ -1138,6 +1139,7 @@ const act = {
   mkrename(el) { const m = S.marks.find((x) => x.id === el.dataset.v), d = m && S.markDefs.find((x) => x.id === m.kind), n = val('mkname'); if (!d) return; if (!n) return fail('新しい名前を入れてください'); if (n !== d.label) { if (S.markDefs.some((x) => x !== d && norm(x.label) === norm(n))) return fail('その名前の種類は、すでにあります'); log('記号の種類「' + d.label + '」を「' + n + '」に変更'); d.label = n; toast('種類の名前を「' + n + '」に書き換えました'); } ui.sheet.ren = false; },
   base() { ui.toast = ''; ui.sheet = { k: 'base' }; },
   shade() { try { localStorage.setItem('hc-shade', shadeOn() ? '0' : '1'); } catch (e) { /* 保存できない環境 */ } setBase(); ui.keep = true; },
+  trapown() { const t = S.traps.find((x) => x.id === ui.sheet.t); if (!t) return; const v = val('town').slice(0, 16); if (v && S.traps.some((x) => x !== t && !x.gone && norm(x.name) === norm(v))) return fail('同じ名前の罠があります。別の名前にしてください'); const old = t.name; if (v) t.own = v; else delete t.own; fixNames(); ui.keep = false; log('罠「' + old + '」の名前を「' + t.name + '」に変更'); toast('名前を「' + t.name + '」にしました'); },
   bait() { const t = S.traps.find((x) => x.id === ui.sheet.t); if (!t) return; t.bait = t.bait ? 0 : 1; ui.keep = true; log('罠「' + t.name + '」：' + (t.bait ? 'エサをまいている' : 'エサをまいていない')); },
   bare() { ui.bare = !ui.bare; ui.sheet = null; ui.toast = ''; },
   trap2mark() { const k = ui.sheet; if (!k || k.k !== 'newtrap') return; ui.sheet = { k: 'drop', lat: k.lat, lon: k.lon, open: 'mark' }; },
