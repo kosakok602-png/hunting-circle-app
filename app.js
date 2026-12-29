@@ -206,7 +206,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-88';
+const VER = '12/29-89';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -261,7 +261,7 @@ function sunBox() {
   return '<div style="border:1px solid #DDD;border-radius:12px;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 14px;font-size:15px"><b style="grid-column:1/-1;font-size:13px">千葉県（千葉市）の日の出・日の入り</b>' + row(0, '今日') + row(1, '明日') + '</div>';
 }
 function vHome() {
-  let h = '<div class="pad">' + (SOLO ? '<div class="row" style="justify-content:space-between;background:#1A1A1A;color:#fff;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:14px"><b>個人用（このスマホだけ）</b><button class="btn s" style="height:34px;white-space:nowrap;flex:none" data-a="solo">サークルに戻る</button></div>' : '') + '<div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + joinBox() + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
+  let h = '<div class="pad">' + '<div class="seg" style="margin-bottom:10px" role="group" aria-label="使う場所の切り替え"><button class="chip' + (SOLO ? '' : ' on') + '" style="flex:1" ' + (SOLO ? 'data-a="solo"' : 'aria-current="true"') + '>サークル</button><button class="chip' + (SOLO ? ' on' : '') + '" style="flex:1" ' + (SOLO ? 'aria-current="true"' : 'data-a="solo"') + '>個人用</button></div>' + (SOLO ? '<p class="note" style="margin:0 0 8px">個人用：このスマホだけに保存され、ほかの人には見えません。</p>' : '') + '<div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + joinBox() + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
   [[0, '今日'], [1, '明日']].forEach((p) => {
     const m = groupOfMe(D(p[0]));
     if (m && m.done) {
