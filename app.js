@@ -225,7 +225,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-110';
+const VER = '12/30-111';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -281,13 +281,17 @@ function sunBox() {
 }
 function vHome() {
   let h = '<div class="pad">' + '<div class="seg" style="margin-bottom:10px" role="group" aria-label="使う場所の切り替え"><button class="chip' + (SOLO ? '' : ' on') + '" style="flex:1" ' + (SOLO ? 'data-a="solo"' : 'aria-current="true"') + '>サークル</button><button class="chip' + (SOLO ? ' on' : '') + '" style="flex:1" ' + (SOLO ? 'aria-current="true"' : 'data-a="solo"') + '>個人用</button></div>' + (SOLO ? '<p class="note" style="margin:0 0 8px">個人用：このスマホだけに保存され、ほかの人には見えません。</p>' : '') + '<div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + joinBox() + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
+  // 決定した配車を、組ごとに出す（車・運転する人・乗る人・回る罠場）。自分の組は上に、濃い枠で出す
   [[0, '今日'], [1, '明日']].forEach((p) => {
-    const m = groupOfMe(D(p[0]));
-    if (m && m.done) {
-      const names = m.g.areas.map((a) => (areaOf(a) || {}).name).filter(Boolean).join('・') || '罠場未定';
-      const co = m.g.members.filter((n) => n !== S.me).join('、') || 'なし';
-      h += '<button class="item" data-a="tab" data-v="check"><span class="box">›</span><span><span class="t">【' + p[1] + '】' + esc(names) + 'の見回り</span><br><span class="m">' + esc(m.g.name || (m.i + 1) + '組') + ' ・ 同行：' + esc(co) + '</span></span></button>';
-    }
+    const A = S.assign[D(p[0])]; if (!A || !A.done) return;
+    const gs = A.groups.map((g, i) => ({ g: g, i: i, mine: g.members.includes(S.me) })).filter((x) => x.g.members.length || x.g.areas.length).sort((a, b) => b.mine - a.mine);
+    if (!gs.length) return;
+    h += '<div style="margin:10px 0 14px"><b style="font-size:15px">【' + p[1] + ' ' + md(D(p[0])) + '】配車と見回り</b>' + (gs.some((x) => x.mine) ? '' : '<p class="note" style="margin:4px 0 0">あなたは、まだどの組にも入っていません。</p>') +
+      gs.map((x) => { const g = x.g, names = g.areas.map((a) => (areaOf(a) || {}).name).filter(Boolean), drv = g.driver && g.members.includes(g.driver) ? g.driver : '';
+        return '<button data-a="tab" data-v="check" style="display:block;width:100%;text-align:left;background:' + (x.mine ? '#F2F7F0' : '#fff') + ';border:' + (x.mine ? '2px solid #3F7D3A' : '1px solid #CCC') + ';border-radius:12px;padding:10px 12px;margin-top:8px;line-height:1.55">' +
+          '<b style="font-size:16px">🚗 ' + esc(g.name || (x.i + 1) + '組') + '</b>' + (x.mine ? ' <span style="font-size:12px;font-weight:700;background:#3F7D3A;color:#fff;border-radius:10px;padding:2px 8px">あなたの組</span>' : '') +
+          '<br><span style="font-size:14px"><span style="color:#666">乗る人</span>　' + (g.members.length ? g.members.map((n) => (n === S.me ? '<b>' + esc(n) + '</b>' : esc(n)) + (n === drv ? '（運転）' : '')).join('、') : 'まだいません') + '</span>' +
+          '<br><span style="font-size:14px"><span style="color:#666">回る罠場</span>　' + (names.length ? esc(names.join('・')) : '未定') + '</span></button>'; }).join('') + '</div>';
   });
   const L = S.lists.find((l) => l.id === 'todo');
   if (L) h += itemsHtml(L) + addRow('todo', 'やることを追加');
