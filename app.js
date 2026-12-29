@@ -225,7 +225,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-113';
+const VER = '12/30-114';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -557,11 +557,12 @@ function vSet0() {
 }
 // スマホの向いている方位（方位磁針）。iPhone は、ボタンを押した時に許可を求める必要がある
 let HEAD = null, headOn = false, headT = 0;
-function headStart() {
-  if (headOn || typeof window.DeviceOrientationEvent === 'undefined') return;
+function headStart(ask) {
+  if (typeof window.DeviceOrientationEvent === 'undefined') { if (ask) toast('このブラウザは、方位に対応していません'); return; }
   const on = (e) => { let h = null; if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading; else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha; if (h == null || !isFinite(h)) return; h = (Math.round(h) % 360 + 360) % 360; if (h === HEAD || Date.now() - headT < 250) return; HEAD = h; headT = Date.now(); hudUp(); drawHere(); };
-  const go = () => { headOn = true; window.addEventListener('deviceorientationabsolute', on); window.addEventListener('deviceorientation', on); };
-  try { if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(go, go); else go(); } catch (e) { /* 方位が使えない端末 */ }
+  const go = () => { if (headOn) return; headOn = true; window.addEventListener('deviceorientationabsolute', on); window.addEventListener('deviceorientation', on); };
+  // iPhone は、ボタンを押した時に毎回許可を確かめる。断られていたら、直し方を知らせる
+  try { if (typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then((r) => { go(); if (r === 'denied' && ask) { ui.sheet = { k: 'info', t: '方位の許可がありません', b: 'このスマホで、方位（動作と方向）の利用が断られています。次のどちらかで直ります。\n\n1. このブラウザをいったん完全に閉じて開き直し、もう一度「方位を出す」を押して「許可」を選ぶ\n\n2. Safari の場合：「設定」アプリ →「アプリ」→「Safari」→「モーションと画面の向きのアクセス」をオンにする' }; render(); } }, () => { go(); }); else go(); } catch (e) { go(); }
 }
 const DIR16 = ['北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東', '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'];
 // 地図の左下：縮尺、今の場所の高さ・座標・速さ・向き、使っている機能
@@ -572,7 +573,7 @@ function hudHtml() {
   const sc = '<div class="sc"><i style="width:' + Math.round(m / mpp) + 'px"></i><b>' + (m >= 1000 ? m / 1000 + ' km' : m + ' m') + '</b><span>拡大 ' + z + '</span></div>';
   const info = (here ? '<div>' + (here.alt != null ? '高さ <b>' + Math.round(here.alt) + 'm</b> ・ ' : '') + '誤差 ±' + Math.round(here.acc) + 'm</div><div>北緯 ' + here.lat.toFixed(5) + (HEAD != null ? '</div><div>' : '　') + '東経 ' + here.lon.toFixed(5) + '</div>' + (here.spd != null && here.spd >= 0 ? '<div>速さ <b>' + (here.spd * 3.6).toFixed(1) + ' km/h</b>' + (here.hdg != null && here.spd > 0.5 ? ' ・ ' + dir(here.hdg) + 'へ' : '') + '</div>' : '') : '') +
     (on.length ? '<div class="on">' + on.join(' ・ ') + '</div>' : '');
-  if (HEAD == null) return sc + (typeof window.DeviceOrientationEvent !== 'undefined' ? '<button class="hb" data-a="headon">🧭 方位を出す</button>' : '') + info;
+  if (HEAD == null) return typeof window.DeviceOrientationEvent === 'undefined' ? sc + info : '<div class="cpb"><button class="dial hb2" data-a="headon" aria-label="方位を出す"><svg viewBox="-50 -50 100 100"><circle r="46" fill="rgba(255,255,255,.08)" stroke="#7DC470" stroke-width="3" stroke-dasharray="6 5"/><path d="M0 -30l8 30h-16z" fill="#E0483A" opacity=".5"/><path d="M0 30l8 -30h-16z" fill="#fff" opacity=".4"/></svg><b>押して方位を出す</b></button><div>' + sc + info + '</div></div>';
   // 方位磁石：文字盤が回り、上の▼がスマホの向いている方角を指す
   const dial = '<svg viewBox="-50 -50 100 100"><g style="transform:rotate(' + -HEAD + 'deg)"><circle r="46" fill="rgba(255,255,255,.08)" stroke="#fff" stroke-width="2"/>' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((a) => '<line x1="0" y1="-46" x2="0" y2="' + (a % 90 ? -40 : -36) + '" stroke="#fff" stroke-width="' + (a % 90 ? 1.5 : 2.5) + '" transform="rotate(' + a + ')"/>').join('') + '<path d="M0 -30l8 30h-16z" fill="#E0483A"/><path d="M0 30l8 -30h-16z" fill="#fff" opacity=".75"/><text y="-17" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" style="paint-order:stroke" stroke="#E0483A" stroke-width="3">N</text></g><path d="M0 -50l7 -0h-14z" fill="#7DC470"/><path d="M-7 -50h14l-7 11z" fill="#7DC470"/></svg>';
   return '<div class="cpb"><div class="dial">' + dial + '<b>' + DIR16[Math.round(HEAD / 22.5) % 16] + ' ' + HEAD + '°</b></div><div>' + sc + info + '</div></div>';
@@ -1054,7 +1055,7 @@ const act = {
   hunt() { ui.hunt = !ui.hunt; ui.toast = ''; if (ui.hunt && map && !map.getBounds().intersects([[34.83, 139.74], [35.51, 140.45]])) toast('ハンターマップは千葉県の南部だけ入っています'); },
   setg(el) { ui.setg = ui.setg === el.dataset.v || (ui.setg === undefined && el.dataset.v === 'acct') ? '' : el.dataset.v; },
   savelinks() { const a = val('lksheet'), b = val('lkdoc'), ok = (u) => !u || /^https:\/\/(docs|drive)\.google\.com\//.test(u); if (!ok(a) || !ok(b)) return fail('https://docs.google.com/ で始まるURLを入れてください'); S.links = { sheet: a, doc: b }; log('スプレッドシート・ドキュメントのリンクを変更'); toast('リンクを保存しました'); },
-  headon() { ui.keep = true; headStart(); setTimeout(() => { if (HEAD == null) { toast('方位を受け取れませんでした。スマホの設定で、このサイトの「動作と方向」を許可してください'); } }, 2500); },
+  headon() { ui.keep = true; headStart(true); toast('方位を調べています…'); setTimeout(() => { if (HEAD == null && !(ui.sheet && ui.sheet.k === 'info')) { toast('方位を受け取れませんでした。スマホを少し動かしてから、もう一度押してください'); } else if (HEAD != null) { ui.toast = ''; render(); } }, 3000); },
   more() { ui.toast = ''; ui.place = null; ui.sheet = ui.sheet && ui.sheet.k === 'more' ? null : { k: 'more' }; },
   geo() { ui.toast = ''; ui.sheet = ui.sheet && ui.sheet.k === 'geo' ? null : { k: 'geo' }; },
   fold(el) { const s = ui.sheet; if (!s) return; s.open = s.open === el.dataset.v ? null : el.dataset.v; ui.del = null; ui.delq = null; ui.keep = true; },

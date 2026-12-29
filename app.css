@@ -211,3 +211,4 @@ nav button.on{color:#7DC470;border-top-color:#7DC470}
 .hud .cpb{display:flex;align-items:center;gap:12px}.hud .dial{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}.hud .dial svg{width:84px;height:84px;display:block}.hud .dial b{font-size:14px;white-space:nowrap}
 @media (min-width:900px){.hud .dial svg{width:110px;height:110px}.hud .dial b{font-size:16px}}
 .hud .sc b,.hud .sc span,.hud .cpb div{white-space:nowrap}
+.hud .hb2{pointer-events:auto;background:none;border:0;padding:0;color:#fff;cursor:pointer}.hud .hb2 b{background:#3F7D3A;border-radius:10px;padding:3px 8px;font-size:12px}
