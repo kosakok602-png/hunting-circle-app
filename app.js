@@ -200,7 +200,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-86';
+const VER = '12/29-87';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -710,7 +710,11 @@ function vSheet() {
       '<button class="btn s" data-a="phback" data-v="' + t.id + '">‹ 罠の画面へ</button>';
   }
   if (s.k === 'base') return hd('地図の種類を選ぶ') + BASES.map((x) => '<button class="btn s' + (baseId() === x[0] ? ' p' : '') + '" style="height:auto;min-height:58px;padding:8px 12px;text-align:left;display:block;line-height:1.45" data-a="baseset" data-v="' + x[0] + '" aria-pressed="' + (baseId() === x[0]) + '"><b style="font-size:16px">' + (baseId() === x[0] ? '✓ ' : '') + x[1] + '</b><br><span style="font-size:13px;font-weight:400">' + x[2] + '</span></button>').join('') + '<p class="note" style="margin:0">どれも国土地理院の地図です。標準以外は、電波のある所で使ってください。</p>';
-  if (s.k === 'drop') return hd('長押しした場所') + '<button class="btn p" data-a="dropgo" data-v="">罠を設置する</button><b style="font-size:14px">目印などを置く</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="dropgo" data-v="' + esc(d.id) + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '</div><b style="font-size:14px">この場所を他のアプリで開く</b><div class="g2"><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + gmap([s.lat, s.lon]) + '" target="_blank" rel="noopener">Googleマップで道案内</a><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl([s.lat, s.lon]) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a></div>' + fromHere([s.lat, s.lon]) + llRow([s.lat, s.lon]) + '<p class="note" style="margin:0">長押しした場所（赤い印）が対象です。</p>';
+  if (s.k === 'drop') { const ll = [s.lat, s.lon]; return hd('長押しした場所') +
+    '<button class="fh solo" data-a="dropgo" data-v=""><span>罠を設置する</span><i>›</i></button>' +
+    fold('mark', '目印を置く', '<div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="dropgo" data-v="' + esc(d.id) + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '</div>', '駐車地点・分岐・危険な所など') +
+    fold('open', '他のアプリで開く', '<div class="g2"><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで道案内</a><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl(ll) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a></div>' + llRow(ll), 'Googleマップ・ジオグラフィカ・座標') +
+    fromHere(ll); }
   if (s.k === 'trk') return trkSheet(hd);
   if (s.k === 'photo') {
     const p = (S.photos || []).find((x) => x.id === s.p); if (!p) return hd('写真') + '<p class="sub">この写真は消されました。</p>';
