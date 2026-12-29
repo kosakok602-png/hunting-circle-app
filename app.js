@@ -136,6 +136,7 @@ const FB_DONE = [
   '「振り分けへ」から、その他の目的地を追加できるようにして(例:巻狩り)',
   'ホーム画面で、猟期の変更をできるようにしたい。',
   'ボタン隠すボタンは、-ボタンの下に設置して',
+  '今日やることの配車リストから振り分けを変更できるようにしたい',
   'エサを撒いている箱罠とそうでない箱罠が一目でわかるようにしてほしい',
   'スプレッドシートから読み込むとき、リンクを貼り付けて読み取るを押してもできるようにしてほしい。',
 ].map((t) => t.replace(/\s/g, ''));
@@ -229,7 +230,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-116';
+const VER = '12/30-117';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -295,7 +296,7 @@ function vHome() {
         return '<button data-a="tab" data-v="check" style="display:block;width:100%;text-align:left;background:' + (x.mine ? '#F2F7F0' : '#fff') + ';border:' + (x.mine ? '2px solid #3F7D3A' : '1px solid #CCC') + ';border-radius:12px;padding:10px 12px;margin-top:8px;line-height:1.55">' +
           '<b style="font-size:16px">🚗 ' + esc(g.name || (x.i + 1) + '組') + '</b>' + (x.mine ? ' <span style="font-size:12px;font-weight:700;background:#3F7D3A;color:#fff;border-radius:10px;padding:2px 8px">あなたの組</span>' : '') +
           '<br><span style="font-size:14px"><span style="color:#666">乗る人</span>　' + (g.members.length ? g.members.map((n) => (n === S.me ? '<b>' + esc(n) + '</b>' : esc(n)) + (n === drv ? '（運転）' : '')).join('、') : 'まだいません') + '</span>' +
-          '<br><span style="font-size:14px"><span style="color:#666">回る罠場</span>　' + (names.length ? esc(names.join('・')) : gTasks(g).length ? 'なし' : '未定') + '</span>' + (gTasks(g).length ? '<br><span style="font-size:14px"><span style="color:#666">ほかにやること</span>　<b>' + esc(gTasks(g).join('・')) + '</b></span>' : '') + '</button>'; }).join('') + '</div>';
+          '<br><span style="font-size:14px"><span style="color:#666">回る罠場</span>　' + (names.length ? esc(names.join('・')) : gTasks(g).length ? 'なし' : '未定') + '</span>' + (gTasks(g).length ? '<br><span style="font-size:14px"><span style="color:#666">ほかにやること</span>　<b>' + esc(gTasks(g).join('・')) + '</b></span>' : '') + '</button>'; }).join('') + '<button class="btn s" style="margin-top:8px" data-a="toassign" data-v="' + D(p[0]) + '">この日の振り分けを変える</button></div>';
   });
   const L = S.lists.find((l) => l.id === 'todo');
   if (L) h += itemsHtml(L) + addRow('todo', 'やることを追加');
@@ -1279,6 +1280,7 @@ const act = {
   adate(el) { ui.adate = el.dataset.v; ui.sel = null; },
   pick(el) { ui.sel = ui.sel === el.dataset.n ? null : el.dataset.n; },
   drop(el) { if (ui.sel) { moveMember(ui.sel, el.dataset.g); getAssign(ui.adate); } },
+  toassign(el) { ui.adate = el.dataset.v; ui.tab = 'assign'; ui.sel = null; },
   gtask(el) { const A = getAssign(ui.adate), g = A.groups.find((x) => x.id === el.dataset.g), n = el.dataset.v; g.tasks = gTasks(g); delete g.dest; const i = g.tasks.indexOf(n); if (i < 0) g.tasks.push(n); else { g.tasks.splice(i, 1); if (!A.groups.some((x) => gTasks(x).includes(n))) A.tasks = (A.tasks || []).filter((x) => x !== n); } },
   gtaskadd(el) { const A = getAssign(ui.adate), g = A.groups.find((x) => x.id === el.dataset.g), n = val('gt-' + g.id); if (!n) return fail('足したい内容を書いてください（例：買い物）'); g.tasks = gTasks(g); delete g.dest; if (!g.tasks.includes(n)) g.tasks.push(n); A.tasks = [...new Set((A.tasks || []).concat([n]))]; const i = document.getElementById('gt-' + g.id); if (i) i.value = ''; },
   garea(el) { const g = getAssign(ui.adate).groups.find((x) => x.id === el.dataset.g), i = g.areas.indexOf(el.dataset.v); if (i < 0) g.areas.push(el.dataset.v); else g.areas.splice(i, 1); },
