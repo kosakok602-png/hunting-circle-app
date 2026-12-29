@@ -187,7 +187,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-81';
+const VER = '12/29-82';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -510,7 +510,14 @@ function vMap() {
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
 // ハンターマップ：千葉県が公開している鳥獣保護区等位置図（南部地区）を、地図に合わせて切り出したもの
 // 地図の下絵：標準 → 写真 → 地形（陰影つき）
-const BASES = [['std', '標準'], ['photo', '写真'], ['topo', '地形']];
+const BASES = [
+  ['std', '標準', 'ジオグラフィカと同じ地形図。等高線・道・地名が出ます。圏外用に保存できるのはこの地図です。'],
+  ['pale', 'すっきり', 'Googleマップに近い、淡い色の地図。道と地名が読みやすく、罠の記号が目立ちます。'],
+  ['photo', '写真', '航空写真。林や畑、建物の様子が分かります。'],
+  ['topo', '地形', '標準の地図に影を付けて、尾根と谷を立体的に見せます。'],
+  ['relief', '高さ', '標準の地図に、高さごとの色を重ねます。影も付くので、山の形がひと目で分かります。'],
+  ['slope', '斜面', '標準の地図に、斜面のきつさを重ねます。黒いほど急です。'],
+];
 let baseLayers = [];
 const baseId = () => { try { const b = localStorage.getItem('hc-base'); return BASES.some((x) => x[0] === b) ? b : 'std'; } catch (e) { return 'std'; } };
 function setBase() {
@@ -518,7 +525,8 @@ function setBase() {
   const G = 'https://cyberjapandata.gsi.go.jp/xyz/', at = '出典：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>', b = baseId();
   const add = (path, o) => { const l = L.tileLayer(G + path, Object.assign({ maxZoom: 20, zIndex: 0, attribution: at }, o)).addTo(map); baseLayers.push(l); return l; };
   if (b === 'photo') add('seamlessphoto/{z}/{x}/{y}.jpg', { maxNativeZoom: 18 });
-  else { add('std/{z}/{x}/{y}.png', { maxNativeZoom: 18 }); if (b === 'topo') { const h = add('hillshademap/{z}/{x}/{y}.png', { maxNativeZoom: 16, opacity: 0.55 }), c = h.getContainer(); if (c) c.style.mixBlendMode = 'multiply'; } }
+  else if (b === 'pale') add('pale/{z}/{x}/{y}.png', { maxNativeZoom: 18 });
+  else { add('std/{z}/{x}/{y}.png', { maxNativeZoom: 18 }); const ov = { topo: ['hillshademap', 16, 0.55], relief: ['relief', 15, 0.6], slope: ['slopemap', 15, 0.6] }[b]; if (ov) { const h = add(ov[0] + '/{z}/{x}/{y}.png', { maxNativeZoom: ov[1], opacity: ov[2], zIndex: 1 }), c = h.getContainer(); if (c) c.style.mixBlendMode = 'multiply'; } }
 }
 // 場所を決めるとき、地図のまん中に＋を出す（地図を動かして合わせる）
 let dropMark = null;
@@ -687,6 +695,7 @@ function vSheet() {
       (show.length ? '<div style="display:flex;flex-direction:column;flex:none">' + show.map((d) => { const r = c[d], op = optOf(r.o) || { label: r.o, color: '#666' }; return '<div class="row" style="min-height:40px;border-bottom:1px solid #EEE;font-size:15px;gap:8px"><span style="width:86px;flex:none">' + md(d) + '（' + wd(d) + '）</span><span style="background:' + op.color + ';color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;font-size:13px;flex:none">' + esc(op.label) + '</span><span style="flex:1;color:#666;font-size:13px">' + esc(r.by || '') + ((r.with || []).length ? ' ＋' + esc(r.with.join('、')) : '') + '</span></div>'; }).join('') + '</div>' : '<p class="sub" style="margin:0">' + (ds.length ? '変化のあった日はありません。' : 'まだ記録がありません。') + '</p>') +
       '<button class="btn s" data-a="phback" data-v="' + t.id + '">‹ 罠の画面へ</button>';
   }
+  if (s.k === 'base') return hd('地図の種類を選ぶ') + BASES.map((x) => '<button class="btn s' + (baseId() === x[0] ? ' p' : '') + '" style="height:auto;min-height:58px;padding:8px 12px;text-align:left;display:block;line-height:1.45" data-a="baseset" data-v="' + x[0] + '" aria-pressed="' + (baseId() === x[0]) + '"><b style="font-size:16px">' + (baseId() === x[0] ? '✓ ' : '') + x[1] + '</b><br><span style="font-size:13px;font-weight:400">' + x[2] + '</span></button>').join('') + '<p class="note" style="margin:0">どれも国土地理院の地図です。標準以外は、電波のある所で使ってください。</p>';
   if (s.k === 'drop') return hd('長押しした場所') + '<button class="btn p" data-a="dropgo" data-v="">罠を設置する</button><b style="font-size:14px">目印などを置く</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="dropgo" data-v="' + esc(d.id) + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '</div><b style="font-size:14px">この場所を他のアプリで開く</b><div class="g2"><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + gmap([s.lat, s.lon]) + '" target="_blank" rel="noopener">Googleマップで道案内</a><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl([s.lat, s.lon]) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a></div>' + fromHere([s.lat, s.lon]) + llRow([s.lat, s.lon]) + '<p class="note" style="margin:0">長押しした場所（赤い印）が対象です。</p>';
   if (s.k === 'trk') return trkSheet(hd);
   if (s.k === 'photo') {
@@ -917,7 +926,8 @@ const act = {
   hand1() { if (!val('handto')) return; const c = document.getElementById('handadm'); ui.handadm = !!(c && c.checked); ui.handover = val('handto'); }, hand0() { ui.handover = false; },
   hand2() { if (!isRep()) return fail('代表かアドミンだけができます'); const to = member(ui.handover); if (!to) return; const adm = isAdmin(); S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); if (!adm) member(S.me).role = ui.handadm ? ADMIN : ''; to.role = '代表'; log('代表を ' + to.name + ' に引き継いだ' + (!adm && ui.handadm ? '（' + S.me + ' はアドミンに）' : '')); ui.handover = false; toast('代表を ' + to.name + ' に引き継ぎました' + (!adm && ui.handadm ? '。あなたはアドミンです' : '')); ui.handadm = false; },
   mkrename(el) { const m = S.marks.find((x) => x.id === el.dataset.v), d = m && S.markDefs.find((x) => x.id === m.kind), n = val('mkname'); if (!d) return; if (!n) return fail('新しい名前を入れてください'); if (n !== d.label) { if (S.markDefs.some((x) => x !== d && norm(x.label) === norm(n))) return fail('その名前の種類は、すでにあります'); log('記号の種類「' + d.label + '」を「' + n + '」に変更'); d.label = n; toast('種類の名前を「' + n + '」に書き換えました'); } ui.sheet.ren = false; },
-  base() { const i = BASES.findIndex((x) => x[0] === baseId()), n = BASES[(i + 1) % BASES.length]; try { localStorage.setItem('hc-base', n[0]); } catch (e) { /* 保存できない環境 */ } setBase(); toast('地図を「' + n[1] + '」に切り替えました' + (n[0] !== 'std' && navigator.onLine === false ? '（圏外では、保存済みの場所だけ出ます）' : '')); },
+  base() { ui.toast = ''; ui.sheet = { k: 'base' }; },
+  baseset(el) { const n = BASES.find((x) => x[0] === el.dataset.v); if (!n) return; try { localStorage.setItem('hc-base', n[0]); } catch (e) { /* 保存できない環境 */ } setBase(); ui.sheet = null; toast('地図を「' + n[1] + '」に切り替えました' + (n[0] !== 'std' && navigator.onLine === false ? '（圏外では、一度見た場所だけ出ます）' : '')); },
   trk() { if (ui.sheet && ui.sheet.k === 'trk') { ui.sheet = null; return; } ui.delq = null; ui.place = null; ui.trap = null; ui.pin = null; ui.sheet = { k: 'trk' }; if (!ui.trkD) ui.trkD = D(0); if (myTg().length && ui.trkShow === undefined) ui.trkShow = true; },
   trkshow() { ui.trkShow = !ui.trkShow; if (ui.trkShow && typeof syncNow === 'function') syncNow(); },
   trkstart() { const g = tgOf(ui.trkG); if (!g || !g.members.includes(S.me)) return; if (!navigator.geolocation) return fail('このスマホでは現在地を取得できません'); ui.trkD = D(0); ui.trkShow = true; trkStart(g.id); log('「' + g.name + '」で位置の共有を始めた'); toast('位置の共有を始めました'); },
