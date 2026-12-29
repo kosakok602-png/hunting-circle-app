@@ -206,7 +206,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-90';
+const VER = '12/29-91';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -1149,6 +1149,8 @@ const act = {
 let pressTimer = null, pressed = false;
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-a]'); if (!el) return;
+  // 枠の中の入力欄や選択欄を押したときは、枠のタップとして扱わない（書いている途中で画面を描き直さない）
+  if (e.target.matches('input,select,textarea') && e.target !== el && !e.target.closest('label[data-a]')) return;
   if (pressed) { pressed = false; return; }
   const f = act[el.dataset.a]; if (!f) return;
   f(el, e); save(); render();
