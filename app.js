@@ -206,7 +206,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-91';
+const VER = '12/29-92';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -439,7 +439,7 @@ function vJoin() {
   const allDays = () => { const a = [], e = new Date(S.season.end + 'T00:00:00'); for (let d = new Date(S.season.start + 'T00:00:00'), n = 0; d <= e && n < 200; d.setDate(d.getDate() + 1), n++) a.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); return a; };
   const days = ui.jall ? allDays() : [-1, 0, 1, 2, 3, 4, 5].map(D).filter(inSeason), me = member(S.me);
   const ms = [me].concat(actives().filter((m) => m !== me));
-  let h = '<div class="pad"><h1>参加表</h1><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="sub" style="margin:0">' + (ui.jall ? '猟期のすべての日（' + md(S.season.start) + '〜' + md(S.season.end) + '）' : '昨日から1週間') + '</span><button class="btn s" data-a="jall">' + (ui.jall ? '1週間の表示に戻す' : 'すべての期間を表示') + '</button></div><button class="btn s" style="margin-bottom:8px" data-a="jimp">スプレッドシートから読み込む</button><div class="sx"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
+  let h = '<div class="pad"><h1>参加表</h1><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="sub" style="margin:0">' + (ui.jall ? '猟期のすべての日（' + md(S.season.start) + '〜' + md(S.season.end) + '）' : '昨日から1週間') + '</span><button class="btn s" data-a="jall">' + (ui.jall ? '1週間の表示に戻す' : 'すべての期間を表示') + '</button></div><button class="btn s" style="margin-bottom:8px" data-a="jimp">スプレッドシートから読み込む</button><div class="sx" id="joinsx" data-keep="1"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
     ms.map((m) => '<th class="jh' + (m === me ? ' me' : '') + '">' + '<button class="jn" data-a="minfo" data-n="' + esc(m.name) + '">' + esc(m.name) + '</button></th>').join('') + '</tr>';
   days.forEach((d) => {
     const j = S.join[d] || {}, n = Object.keys(j).filter((k) => j[k] && member(k) && !member(k).pending).length;
