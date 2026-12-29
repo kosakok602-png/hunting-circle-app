@@ -7,7 +7,7 @@ try { SY = Object.assign(SY, JSON.parse(localStorage.getItem(SKEY)) || {}); } ca
 if (!SY.token) { try { SY.token = sessionStorage.getItem('hc-tok') || ''; } catch (e) { /* 使えない環境 */ } }
 const sySave = () => { try { const o = Object.assign({}, SY); if (!SY.trust) { o.token = ''; sessionStorage.setItem('hc-tok', SY.token); } localStorage.setItem(SKEY, JSON.stringify(o)); } catch (e) { /* 保存できない環境 */ } };
 const api = (q) => fetch(API, { method: 'POST', body: JSON.stringify(q) }).then((r) => r.json());
-const ARR = ['members', 'areas', 'traps', 'marks', 'routes', 'photos'], CFG = ['season', 'roles', 'leadRoles', 'opts', 'attrDefs', 'types', 'markDefs', 'fbOpen', 'links'];
+const ARR = ['members', 'areas', 'traps', 'marks', 'routes', 'photos', 'tgroups'], CFG = ['season', 'roles', 'leadRoles', 'opts', 'attrDefs', 'types', 'markDefs', 'fbOpen', 'links'];
 
 function flat(s) {
   const o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
@@ -79,7 +79,7 @@ function syncNow() {
     if (psent.length) phSent(psent);
     const wait = {}; SY.out.forEach((o) => { wait[o.k] = 1; }); if (typeof PH !== 'undefined') PH.out.forEach((o) => { wait[o.k] = 1; });
     let changed = !SY.pulled, pchg = false;
-    (r.recs || []).forEach((x) => { if (wait[x.k]) return; if (x.k.indexOf('pd/') === 0) { if (typeof PH !== 'undefined' && PH.d[x.k] !== (x.v == null ? undefined : x.v)) { phPut(x.k, x.v); pchg = true; } return; } const was = SY.base[x.k]; if (x.v == null) delete SY.base[x.k]; else SY.base[x.k] = x.v; if (was !== SY.base[x.k]) changed = true; });
+    (r.recs || []).forEach((x) => { if (wait[x.k]) return; if (x.k.indexOf('pd/') === 0 || x.k.indexOf('tk/') === 0) { if (typeof PH !== 'undefined' && PH.d[x.k] !== (x.v == null ? undefined : x.v)) { phPut(x.k, x.v); pchg = true; if (x.k[0] === 'p' && x.v && x.v[0] !== '"') phQueue(x.k, JSON.stringify(x.v)); } return; } const was = SY.base[x.k]; if (x.v == null) delete SY.base[x.k]; else SY.base[x.k] = x.v; if (was !== SY.base[x.k]) changed = true; });
     SY.rev = r.rev; const first = !SY.pulled; SY.pulled = true;
     if (changed) {
       const me = S.me; S = unflat(SY.base, S); S.me = me; fixNames();

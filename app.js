@@ -107,6 +107,7 @@ if (!S.leadRoles) S.leadRoles = ['代表', '副代表'];
 if (!S.fbOpen) S.fbOpen = 0;
 if (!S.links) S.links = { sheet: '', doc: '' };
 if (!S.photos) S.photos = [];
+if (!S.tgroups) S.tgroups = [];
 if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
 S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
 function fixNames() { S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = (a ? a.name : '罠') + '-' + t.no; });
@@ -158,7 +159,7 @@ function areaPos(a) { const ts = liveTraps(a.id); return ts.length ? [ts.reduce(
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-72';
+const VER = '12/29-73';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -267,14 +268,15 @@ function phOpen() {
       PH.db = r.result; const tx = PH.db.transaction(['d', 'out']), cur = tx.objectStore('d').openCursor();
       cur.onsuccess = () => { const c = cur.result; if (c) { if (!(c.key in PH.d)) PH.d[c.key] = c.value; c.continue(); } };
       tx.objectStore('out').getAll().onsuccess = (e) => { e.target.result.forEach((o) => { if (!PH.out.some((x) => x.k === o.k)) PH.out.push(o); }); };
-      tx.oncomplete = () => { ui.keep = true; render(); if (PH.out.length && typeof syncSoon === 'function') syncSoon(0); };
+      tx.oncomplete = () => { Object.keys(PH.d).forEach((k) => { const v = PH.d[k]; if (k.indexOf('pd/') === 0 && v && v[0] !== '"') { phPut(k, JSON.stringify(v)); phQueue(k, JSON.stringify(v)); } }); trkResume(); ui.keep = true; render(); if (PH.out.length && typeof syncSoon === 'function') syncSoon(0); };
     };
   } catch (e) { /* 使えない環境では、開いているあいだだけ持つ */ }
 }
 function phPut(k, v) { if (v == null) delete PH.d[k]; else PH.d[k] = v; try { if (PH.db) { const st = PH.db.transaction('d', 'readwrite').objectStore('d'); if (v == null) st.delete(k); else st.put(v, k); } } catch (e) { /* 保存できない環境 */ } }
 function phQueue(k, v) { if (!API || !SY.token) return; const o = { k: k, v: v, t: Date.now() }; PH.out = PH.out.filter((x) => x.k !== k); PH.out.push(o); try { if (PH.db) PH.db.transaction('out', 'readwrite').objectStore('out').put(o); } catch (e) { /* 保存できない環境 */ } }
 function phSent(list) { list.forEach((o) => { const c = PH.out.find((x) => x.k === o.k); if (c && c.t === o.t) { PH.out = PH.out.filter((x) => x !== c); try { if (PH.db) PH.db.transaction('out', 'readwrite').objectStore('out').delete(o.k); } catch (e) { /* 保存できない環境 */ } } }); }
-function phUrl(p) { let u = ''; for (let i = 0; i < p.n; i++) { const c = PH.d['pd/' + p.id + '/' + i]; if (c == null) return ''; u += c; } return u; }
+const phRaw = (c) => (c && c[0] === '"' ? JSON.parse(c) : c);   // 古い版は、そのままの文字で入れていた
+function phUrl(p) { let u = ''; for (let i = 0; i < p.n; i++) { const c = PH.d['pd/' + p.id + '/' + i]; if (c == null) return ''; u += phRaw(c); } return u; }
 function phDrop(list) { list.forEach((p) => { for (let i = 0; i < p.n; i++) { phPut('pd/' + p.id + '/' + i, null); phQueue('pd/' + p.id + '/' + i, null); } }); S.photos = (S.photos || []).filter((p) => !list.includes(p)); }
 function phIn(file, trapId) {
   const t = S.traps.find((x) => x.id === trapId); if (!t) return;
@@ -285,12 +287,68 @@ function phIn(file, trapId) {
     for (let i = 0; i < 6; i++) { const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); out = cv.toDataURL('image/jpeg', q); if (out.length <= 150000) break; max *= 0.8; q -= 0.05; }
     URL.revokeObjectURL(url);
     const id = uid(), n = Math.ceil(out.length / 40000);
-    for (let i = 0; i < n; i++) { const c = out.slice(i * 40000, (i + 1) * 40000); phPut('pd/' + id + '/' + i, c); phQueue('pd/' + id + '/' + i, c); }
+    for (let i = 0; i < n; i++) { const c = JSON.stringify(out.slice(i * 40000, (i + 1) * 40000)); phPut('pd/' + id + '/' + i, c); phQueue('pd/' + id + '/' + i, c); }
     (S.photos = S.photos || []).push({ id: id, trap: trapId, by: S.me, date: D(0), note: '', n: n });
     log('罠「' + t.name + '」に写真を追加'); ui.sheet = { k: 'photo', p: id, fresh: true }; save(); render();
   };
   im.onerror = () => { URL.revokeObjectURL(url); toast('この写真は読めませんでした。スクリーンショットにしてから選ぶと読めることがあります'); render(); };
   im.src = url;
+}
+// ---------- トラッキング（グループで位置を見せ合う） ----------
+// 記録は 1時間ごとに小分けにして、写真と同じ置き場に入れる。鍵は tk/グループ/日付/名前/時
+const TK_COL = ['#C0392B', '#1F5FA8', '#2F8F5B', '#8E44AD', '#D98A00', '#0E7C86', '#6B716E', '#B03A78'];
+let TRK = { on: '', date: '' }, trkLayer = null, trkLast = null, trkT = null, trkLock = null;
+try { TRK = Object.assign(TRK, JSON.parse(localStorage.getItem('hc-trk')) || {}); } catch (e) { /* 初回 */ }
+const trkSave = () => { try { localStorage.setItem('hc-trk', JSON.stringify(TRK)); } catch (e) { /* 保存できない環境 */ } };
+const myTg = () => (S.tgroups || []).filter((g) => g.members.includes(S.me));
+const tgOf = (id) => (S.tgroups || []).find((g) => g.id === id);
+const hm = (sec) => Math.floor(sec / 3600) + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0');
+const dist = (a, b) => { const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos((a[0] + b[0]) / 2 * r), y = (b[0] - a[0]) * r; return Math.sqrt(x * x + y * y) * 6371000; };
+function trkDates(g) { const o = {}; Object.keys(PH.d).forEach((k) => { const p = k.split('/'); if (p[0] === 'tk' && p[1] === g && PH.d[k] && PH.d[k] !== '[]') o[p[2]] = 1; }); o[D(0)] = 1; return Object.keys(o).sort().reverse(); }
+function trkPaths(g, d) {
+  const o = {}, pre = 'tk/' + g + '/' + d + '/';
+  Object.keys(PH.d).filter((k) => k.indexOf(pre) === 0).sort().forEach((k) => { const n = k.slice(pre.length).split('/')[0]; let a = []; try { a = JSON.parse(PH.d[k]) || []; } catch (e) { /* こわれた記録は飛ばす */ } if (a.length) o[n] = (o[n] || []).concat(a); });
+  Object.keys(o).forEach((n) => o[n].sort((a, b) => a[2] - b[2]));
+  return o;
+}
+function trkWake() { try { if (TRK.on && navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').then((l) => { trkLock = l; }, () => {}); } catch (e) { /* 使えない環境 */ } }
+function trkStart(g) { TRK = { on: g, date: D(0) }; trkLast = null; trkSave(); trkWake(); if (here) trkFix(); else if (watchId === null) startHere(); }
+function trkStop() { TRK = { on: '', date: '' }; trkSave(); try { if (trkLock) trkLock.release(); } catch (e) { /* すでに外れている */ } trkLock = null; if (trkT) { clearTimeout(trkT); trkT = null; if (typeof syncNow === 'function') syncNow(); } }
+function trkResume() { if (!TRK.on) return; if (TRK.date !== D(0) || !tgOf(TRK.on) || !S.me) { trkStop(); return; } trkWake(); if (watchId === null && navigator.geolocation) startHere(); }
+function trkFix() {
+  if (!TRK.on || !here) return;
+  if (TRK.date !== D(0) || !tgOf(TRK.on) || !tgOf(TRK.on).members.includes(S.me)) { trkStop(); render(); return; }
+  if (here.acc > 80) return;   // あいまいな測位は記録しない
+  const n = new Date(), sec = n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds(), pt = [+here.lat.toFixed(5), +here.lon.toFixed(5), sec];
+  if (trkLast && dist(trkLast, pt) < 10 && sec - trkLast[2] < 60) return;   // 10m動くか、1分たったら記録
+  trkLast = pt;
+  const k = 'tk/' + TRK.on + '/' + TRK.date + '/' + S.me + '/' + String(n.getHours()).padStart(2, '0'); let a = []; try { a = JSON.parse(PH.d[k] || '[]'); } catch (e) { /* 作り直す */ }
+  a.push(pt); const v = JSON.stringify(a); phPut(k, v); phQueue(k, v);
+  if (!trkT && typeof syncNow === 'function') trkT = setTimeout(() => { trkT = null; syncNow(); }, 10000);
+  drawTrk(); const el = document.getElementById('trkcnt'); if (el) el.textContent = trkCount();
+}
+const trkCount = () => { const p = trkPaths(TRK.on, TRK.date)[S.me]; return p ? p.length + '点 ・ 最後 ' + hm(p[p.length - 1][2]) : 'まだ記録なし（位置を取得中）'; };
+function drawTrk() {
+  if (!map) return; if (!trkLayer) trkLayer = L.layerGroup().addTo(map); trkLayer.clearLayers();
+  if (!ui.trkShow || !ui.trkG || !tgOf(ui.trkG) || !tgOf(ui.trkG).members.includes(S.me)) return;
+  const g = tgOf(ui.trkG), ps = trkPaths(ui.trkG, ui.trkD || D(0));
+  Object.keys(ps).forEach((n) => { const c = TK_COL[Math.max(0, g.members.indexOf(n)) % TK_COL.length], p = ps[n], ll = p.map((x) => [x[0], x[1]]), e = p[p.length - 1];
+    L.polyline(ll, { color: '#fff', weight: 7, opacity: 0.85, interactive: false }).addTo(trkLayer); L.polyline(ll, { color: c, weight: 4, interactive: false }).addTo(trkLayer);
+    L.marker([e[0], e[1]], { interactive: false, icon: icon('<span class="tkdot" style="background:' + c + '"></span><span class="lab" style="transform:translate(-50%,12px);border-color:' + c + '">' + esc(n) + ' ' + hm(e[2]) + '</span>') }).addTo(trkLayer); });
+}
+function trkSheet(hd) {
+  const gs = myTg();
+  if (!gs.length) return hd('トラッキング') + '<p class="sub" style="margin:0">一緒に動く人とグループを組むと、歩いた道と今の位置を、地図で見せ合えます。</p><button class="btn p" data-a="tab" data-v="set" data-g="mem">設定でグループを作る ›</button>';
+  if (!gs.some((g) => g.id === ui.trkG)) ui.trkG = (tgOf(TRK.on) && TRK.on) || gs[0].id;
+  const g = tgOf(ui.trkG), ds = trkDates(g.id); if (!ds.includes(ui.trkD)) ui.trkD = D(0);
+  const ps = trkPaths(g.id, ui.trkD), on = TRK.on === g.id, other = TRK.on && !on && tgOf(TRK.on);
+  return hd('トラッキング') + '<div class="g2"><select class="inp" data-c="trkg" aria-label="グループ">' + gs.map((x) => '<option value="' + x.id + '"' + (x.id === g.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><select class="inp" data-c="trkd" aria-label="日付">' + ds.map((d) => '<option value="' + d + '"' + (d === ui.trkD ? ' selected' : '') + '>' + md(d) + (d === D(0) ? '（今日）' : '') + '</option>').join('') + '</select></div>' +
+    '<button class="btn' + (ui.trkShow ? ' p' : '') + '" data-a="trkshow" aria-pressed="' + !!ui.trkShow + '">' + (ui.trkShow ? '✓ 地図に表示中（押すと隠す）' : 'この日の記録を地図に表示する') + '</button>' +
+    '<div style="display:flex;flex-direction:column;gap:2px;flex:none">' + g.members.map((n, i) => { const p = ps[n]; return '<div class="row" style="min-height:34px;font-size:15px"><span class="tkdot" style="position:static;transform:none;background:' + TK_COL[i % TK_COL.length] + '"></span><span style="flex:1">' + esc(n) + (n === S.me ? '（あなた）' : '') + '</span><span style="color:#666;font-size:13px">' + (p ? '最後 ' + hm(p[p.length - 1][2]) + ' ・ ' + p.length + '点' : '記録なし') + '</span>' + (p ? '<button class="btn s" style="height:34px;padding:0 10px" data-a="trkgo" data-v="' + esc(n) + '">見る</button>' : '') + '</div>'; }).join('') + '</div>' +
+    (on ? '<div style="border:2px solid #A32A1E;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;flex:none"><b style="color:#A32A1E">● あなたの位置を共有中</b><span id="trkcnt" style="font-size:14px">' + trkCount() + '</span><button class="btn warn" data-a="trkstop">共有を止める</button></div>' :
+      '<button class="btn' + (ui.trkD === D(0) ? ' p' : '') + '" data-a="trkstart">自分の位置の共有を始める（' + esc(g.name) + '・今日）</button>' + (other ? '<p class="note" style="margin:0">今は「' + esc(other.name) + '」で共有中です。始めると、こちらに切り替わります。</p>' : '')) +
+    '<p class="note" style="margin:0">共有中は、歩いた道がこのグループの人の地図に出ます。<b>画面を消したり、ほかのアプリに切り替えたりすると、記録は止まります</b>（共有中は画面が消えないようにします）。圏外で歩いた分は、電波が戻ると届きます。</p>' +
+    (ps[S.me] ? (ui.delq === 'trk' ? '<div class="row wrap"><button class="btn s warn go" data-a="trkdel">本当に消す</button><button class="btn s" data-a="delx0">やめる</button></div>' : '<button class="btn s" data-a="trkdel">この日の自分の記録を消す</button>') : '');
 }
 // 罠を記録ごと消せる人：置いた本人、代表・副代表、役職を付けられる人
 const canDelTrap = (t) => isLead() || myRole() === '副代表' || t.by === S.me;
@@ -358,7 +416,7 @@ function vAssign() {
   return h;
 }
 // 設定は、内容ごとにまとめて表示する。見出しを押すと、その中身が開く
-const SET_G = [['acct', 'アカウント', '名前・メールアドレス・ログイン', ['ニックネーム', 'メールアドレス', '共有']], ['mem', 'メンバー・役職', '参加の申請・役職・代表の引き継ぎ', ['参加の申請', '役職', '代表を引き継ぐ', 'アドミン', '試用のための切り替え']], ['season', '猟期', '期間・過去の記録', ['猟期', '過去の猟期の記録']], ['trap', '罠・地図', '罠の種類・位置情報', ['罠の種類', '位置情報', '罠を', '圏外用']], ['link', 'スプレッドシート・ドキュメント', 'サークルのファイルを開く', ['\u0000']], ['app', 'アプリ', '要望の受け渡し・変更の履歴・版', []]];
+const SET_G = [['acct', 'アカウント', '名前・メールアドレス・ログイン', ['ニックネーム', 'メールアドレス', '共有']], ['mem', 'メンバー・役職', '参加の申請・役職・代表の引き継ぎ', ['参加の申請', '役職', '代表を引き継ぐ', 'アドミン', 'トラッキング', '試用のための切り替え']], ['season', '猟期', '期間・過去の記録', ['猟期', '過去の猟期の記録']], ['trap', '罠・地図', '罠の種類・位置情報', ['罠の種類', '位置情報', '罠を', '圏外用']], ['link', 'スプレッドシート・ドキュメント', 'サークルのファイルを開く', ['\u0000']], ['app', 'アプリ', '要望の受け渡し・変更の履歴・版', []]];
 function vSet() {
   let raw = vSet0(); raw = raw.slice(0, raw.lastIndexOf('</div>'));
   const parts = raw.split(/(?=<h2[ >])/).slice(1), by = {}; SET_G.forEach((g) => { by[g[0]] = ''; });
@@ -390,6 +448,10 @@ function vSet0() {
     '<div class="row"><input class="inp" id="newrole" maxlength="8" placeholder="役職を増やす（例：車両係）" aria-label="新しい役職"></div><label class="row" style="gap:10px;font-size:15px"><input type="checkbox" id="newrolelead" style="width:22px;height:22px"><span>この役職も、役職を付けたり増やしたりできる</span></label><button class="btn s" data-a="addrole">役職を追加</button></div>';
   const admins = actives().filter((m) => m.role === ADMIN), adm = isAdmin();
   if (rep) h += '<h2>代表を引き継ぐ</h2><p class="sub">代表は1人です。' + (adm ? '代表を別の人に替えます。あなたはアドミンのままです。' : '引き継ぐと、あなたは代表ではなくなります。') + '</p>' + (adm ? '' : '<label class="row" style="font-size:15px;gap:10px;margin-bottom:8px"><input type="checkbox" id="handadm"' + (ui.handadm ? ' checked' : '') + ' style="width:22px;height:22px;flex:none"><span>引き継いだあと、自分は<b>アドミン（アプリ管理者）</b>として残る</span></label>') + (ui.handover ? '<div class="row wrap"><button class="btn warn go" data-a="hand2">' + esc(ui.handover) + ' に引き継ぐ</button><button class="btn" data-a="hand0">やめる</button></div>' : '<div class="row"><select class="inp" id="handto" aria-label="引き継ぐ相手">' + others.map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="hand1">引き継ぐ</button></div>');
+  const tgs = S.tgroups || [], tgE = ui.tgEdit && tgOf(ui.tgEdit);
+  h += '<h2>トラッキングのグループ</h2><p class="sub">一緒に動く人とグループを組むと、地図の「トラッキング」で、歩いた道と今の位置を見せ合えます。見られるのは、同じグループの人だけです。</p>' +
+    tgs.map((g) => { const mine = g.by === S.me || lead; return '<div style="border-bottom:1px solid #EEE;padding:8px 0"><div class="row"><b style="flex:1">' + esc(g.name) + '</b>' + (mine ? '<button class="btn s" data-a="tgedit" data-v="' + g.id + '">' + (ui.tgEdit === g.id ? '閉じる' : 'メンバーを変える') + '</button>' + (ui.delq === 'tg:' + g.id ? '<button class="btn s warn go" data-a="tgdel" data-v="' + g.id + '">本当に消す</button>' : '<button class="btn s" data-a="tgdel" data-v="' + g.id + '" aria-label="' + esc(g.name) + 'を消す">×</button>') : '') + '</div><span style="font-size:14px;color:#666">' + esc(g.members.join('、')) + '</span></div>'; }).join('') +
+    '<div style="background:#F5F5F5;border-radius:12px;padding:12px;margin-top:12px;display:flex;flex-direction:column;gap:8px"><b>' + (tgE ? '「' + esc(tgE.name) + '」のメンバーを変える' : '新しいグループを作る') + '</b>' + (tgE ? '' : '<input class="inp" id="tgname" maxlength="12" placeholder="グループの名前　例：A班" aria-label="グループの名前">') + '<div class="row wrap">' + actives().map((m) => '<label class="btn s" style="display:inline-flex;align-items:center;gap:6px;font-weight:400"><input type="checkbox" data-tg="' + esc(m.name) + '"' + ((tgE ? tgE.members.includes(m.name) : m.name === S.me) ? ' checked' : '') + ' style="width:20px;height:20px">' + esc(m.name) + '</label>').join('') + '</div><button class="btn' + (tgE ? ' p' : '') + '" data-a="tgsave">' + (tgE ? 'このメンバーで保存' : 'グループを作る') + '</button></div>';
   if (rep || admins.length) h += '<h2>アドミン（アプリ管理者）</h2><p class="sub">アドミンは、代表と同じことが全部できます（猟期・役職・削除・要望の公開など）。アプリの世話をする人のための役職で、サークルの代表とは別です。任命と解除は、アドミンだけができます。</p>' + (admins.length ? admins.map((m) => '<div class="row" style="min-height:48px;border-bottom:1px solid #EEE"><span style="flex:1">' + esc(m.name) + (m.name === S.me ? '（あなた）' : '') + '</span>' + (adm ? (ui.delq === 'adm:' + m.name ? '<button class="btn s warn go" data-a="admoff" data-v="' + esc(m.name) + '">本当に外す</button><button class="btn s" data-a="delx0">やめる</button>' : '<button class="btn s" data-a="admoff" data-v="' + esc(m.name) + '">外す</button>') : '') + '</div>').join('') : '<p class="note" style="margin:0">今はいません。代表が引き継ぐときに、「アドミンとして残る」にチェックを入れるとなれます。</p>') + (adm && others.filter((m) => m.role !== ADMIN && m.role !== '代表').length ? '<div class="row" style="margin-top:8px"><select class="inp" id="admwho" aria-label="アドミンにする人">' + others.filter((m) => m.role !== ADMIN && m.role !== '代表').map((m) => '<option>' + esc(m.name) + '</option>').join('') + '</select><button class="btn s" style="height:44px" data-a="admon">アドミンにする</button></div>' : '');
   else if (!API) h += '<h2>試用のための切り替え</h2><p class="sub">代表だけができる操作（利用期間、役職、代表の引き継ぎ）を試すためのボタンです。本番のアプリにはありません。</p><button class="btn s" data-a="trialrep">自分を代表にする</button>';
   h += '<h2>罠の種類</h2><p class="sub">' + S.types.map((t) => esc(t.label) + '（' + esc(t.ch) + '）').join('、') + '</p><div class="row"><input class="inp" id="newtype" placeholder="種類を増やす（例：囲いわな）" aria-label="新しい罠の種類"><button class="btn s" style="height:44px" data-a="addtype">追加</button>' + delBtn('type') + '</div><div style="margin-top:8px">' + delPanel('type', S.types.map((t) => ({ id: t.id, label: t.label })), '使っている罠がある種類は消せません。') + '</div>' +
@@ -407,7 +469,7 @@ function vMap() {
   const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? 'タップで罠の場所を決める' : pl === 'route' ? (ui.free ? '道筋：指でなぞって描く' : '道筋：タップで点を足す（' + ui.rpts.length + '点）') : pl && pl.move ? 'タップで新しい場所を決める' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
   return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl && pl.move && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="movehere">現在地にする</button>' : '') + (pl === 'trap' || (pl && (pl.mark || pl.move)) ? '<button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
     (ui.hunt ? '<div class="mleg"><b>ハンターマップ（千葉県・南部）</b><span><i style="background:#F4B6B0"></i>鳥獣保護区</span><span><i style="background:#A9C4E8"></i>銃の禁止区域</span><span><i style="background:#F6E3A8"></i>鉛弾の禁止</span><span class="n">境界は目安です。正確な範囲は県の位置図で確かめてください。大きく拡大すると、地形図の上に色だけを重ねます。</span></div>' : '') +
-    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb" style="font-size:10.5px" data-a="geo" aria-label="ジオグラフィカを開く">ジオグラ<br>フィカ</button><button class="rb' + (ui.hunt ? ' on' : '') + '" data-a="hunt" aria-pressed="' + !!ui.hunt + '">ハンター<br>マップ</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
+    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here">現在地</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb" style="font-size:10.5px" data-a="geo" aria-label="ジオグラフィカを開く">ジオグラ<br>フィカ</button><button class="rb' + (TRK.on || ui.trkShow ? ' on' : '') + '" style="font-size:10.5px" data-a="trk" aria-label="トラッキング">トラッ<br>キング</button><button class="rb' + (ui.hunt ? ' on' : '') + '" data-a="hunt" aria-pressed="' + !!ui.hunt + '">ハンター<br>マップ</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
 // ハンターマップ：千葉県が公開している鳥獣保護区等位置図（南部地区）を、地図に合わせて切り出したもの
@@ -498,13 +560,17 @@ function drawHere() { if (!map || !here) return; hereLayer.clearLayers(); L.circ
 let hereTry = 0;
 function startHere(low) {
   if (!navigator.geolocation) return fail('このスマホでは現在地を取得できません');
-  if (here) { map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); return; }
+  if (here) { if (map) map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); return; }
   if (watchId !== null) return fail('現在地を取得しています…（屋内では30秒ほどかかることがあります）');
   if (!low) { hereTry = 0; toast('現在地を取得しています…'); }
-  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; drawHere(); if (first) { map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); ui.toast = ''; render(); } },
+  watchGo(low);
+}
+function watchGo(low) {
+  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; drawHere(); trkFix(); if (first) { if (map && ui.tab === 'map') map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); ui.toast = ''; render(); } },
     (e) => {
       navigator.geolocation.clearWatch(watchId); watchId = null;
       if (e.code === 1) ui.sheet = { k: 'lochelp' };
+      else if (here || TRK.on) { setTimeout(() => { if (watchId === null) watchGo(low); }, 500); return; }   // 一度取れたあとの失敗は、黙って取り直す（止まったままにしない）
       else if (hereTry++ < 1) { startHere(true); return; }   // 精密な測位に失敗したら、おおまかな測位でもう一度
       else toast(e.code === 3 ? '現在地の取得が時間切れになりました。空の見える場所でもう一度「現在地」を押してください' : '現在地を特定できませんでした。スマホの位置情報（GPS）がオンか確かめて、もう一度「現在地」を押してください');
       render();
@@ -558,6 +624,7 @@ function vSheet() {
     const line = (x) => esc((optOf(x.o) || {}).label || '') + ' ／ 入力：' + esc(x.by) + '（' + new Date(x.at).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) + '）' + (x.with && x.with.length ? ' ／ 同行：' + esc(x.with.join('、')) : '');
     return hd(esc(t.name) + ' ・ ' + md(s.d)) + (r ? '<div style="font-size:14px;line-height:1.7">' + line(r) + (r.hist || []).map((x) => '<br><span style="color:#666">前の入力：' + line(x) + '</span>').join('') + '</div>' : '<p class="sub">まだ入力がありません</p>');
   }
+  if (s.k === 'trk') return trkSheet(hd);
   if (s.k === 'photo') {
     const p = (S.photos || []).find((x) => x.id === s.p); if (!p) return hd('写真') + '<p class="sub">この写真は消されました。</p>';
     const t = S.traps.find((x) => x.id === p.trap), u = phUrl(p), can = isLead() || myRole() === '副代表' || p.by === S.me;
@@ -670,7 +737,7 @@ function render() {
   view.style.display = isMap ? 'none' : ''; $('mapbox').style.visibility = isMap ? 'visible' : 'hidden';
   if (isMap) {
     initMap();
-    if (map) { map.invalidateSize(); if (ui.goto) { map.setView(ui.goto.ll, ui.goto.z, { animate: false }); ui.goto = null; } drawMap(); drawHere(); drawDraft(); drawHunt(); }
+    if (map) { map.invalidateSize(); if (ui.goto) { map.setView(ui.goto.ll, ui.goto.z, { animate: false }); ui.goto = null; } drawMap(); drawHere(); drawDraft(); drawHunt(); drawTrk(); }
     $('mapui').innerHTML = vMap() + (window.L ? '' : '<div class="mt" style="top:70px"><span class="mchip">地図を読み込めませんでした</span></div>');
     view.dataset.tab = 'map'; back(); return;
   }
@@ -779,6 +846,15 @@ const act = {
   hand1() { if (!val('handto')) return; const c = document.getElementById('handadm'); ui.handadm = !!(c && c.checked); ui.handover = val('handto'); }, hand0() { ui.handover = false; },
   hand2() { if (!isRep()) return fail('代表かアドミンだけができます'); const to = member(ui.handover); if (!to) return; const adm = isAdmin(); S.members.forEach((m) => { if (m.role === '代表') m.role = ''; }); if (!adm) member(S.me).role = ui.handadm ? ADMIN : ''; to.role = '代表'; log('代表を ' + to.name + ' に引き継いだ' + (!adm && ui.handadm ? '（' + S.me + ' はアドミンに）' : '')); ui.handover = false; toast('代表を ' + to.name + ' に引き継ぎました' + (!adm && ui.handadm ? '。あなたはアドミンです' : '')); ui.handadm = false; },
   mkrename(el) { const m = S.marks.find((x) => x.id === el.dataset.v), d = m && S.markDefs.find((x) => x.id === m.kind), n = val('mkname'); if (!d) return; if (!n) return fail('新しい名前を入れてください'); if (n !== d.label) { if (S.markDefs.some((x) => x !== d && norm(x.label) === norm(n))) return fail('その名前の種類は、すでにあります'); log('記号の種類「' + d.label + '」を「' + n + '」に変更'); d.label = n; toast('種類の名前を「' + n + '」に書き換えました'); } ui.sheet.ren = false; },
+  trk() { if (ui.sheet && ui.sheet.k === 'trk') { ui.sheet = null; return; } ui.delq = null; ui.place = null; ui.trap = null; ui.pin = null; ui.sheet = { k: 'trk' }; if (!ui.trkD) ui.trkD = D(0); if (myTg().length && ui.trkShow === undefined) ui.trkShow = true; },
+  trkshow() { ui.trkShow = !ui.trkShow; if (ui.trkShow && typeof syncNow === 'function') syncNow(); },
+  trkstart() { const g = tgOf(ui.trkG); if (!g || !g.members.includes(S.me)) return; if (!navigator.geolocation) return fail('このスマホでは現在地を取得できません'); ui.trkD = D(0); ui.trkShow = true; trkStart(g.id); log('「' + g.name + '」で位置の共有を始めた'); toast('位置の共有を始めました'); },
+  trkstop() { trkStop(); toast('位置の共有を止めました'); },
+  trkgo(el) { const p = trkPaths(ui.trkG, ui.trkD)[el.dataset.v]; if (!p || !map) return; ui.trkShow = true; const e = p[p.length - 1]; map.setView([e[0] - 0.0012, e[1]], Math.max(map.getZoom(), 16)); },
+  trkdel() { if (ui.delq !== 'trk') { ui.delq = 'trk'; return; } ui.delq = null; const pre = 'tk/' + ui.trkG + '/' + ui.trkD + '/' + S.me + '/'; if (TRK.on === ui.trkG && ui.trkD === D(0)) trkStop(); Object.keys(PH.d).filter((k) => k.indexOf(pre) === 0).forEach((k) => { phPut(k, null); phQueue(k, null); }); trkLast = null; if (typeof syncSoon === 'function') syncSoon(0); toast('この日の自分の記録を消しました'); },
+  tgedit(el) { ui.tgEdit = ui.tgEdit === el.dataset.v ? null : el.dataset.v; ui.delq = null; },
+  tgsave() { const ms = Array.from(document.querySelectorAll('[data-tg]')).filter((c) => c.checked).map((c) => c.dataset.tg), e = ui.tgEdit && tgOf(ui.tgEdit); if (ms.length < 2) return fail('2人以上を選んでください'); if (e) { e.members = ms; ui.tgEdit = null; log('トラッキングのグループ「' + e.name + '」のメンバーを変更'); toast('メンバーを保存しました'); return; } const n = val('tgname'); if (!n) return fail('グループの名前を入れてください'); if ((S.tgroups || []).some((g) => norm(g.name) === norm(n))) return fail('その名前のグループは、すでにあります'); (S.tgroups = S.tgroups || []).push({ id: uid(), name: n, members: ms, by: S.me }); log('トラッキングのグループ「' + n + '」を作成'); toast('グループ「' + n + '」を作りました'); },
+  tgdel(el) { const g = tgOf(el.dataset.v); if (!g) return; if (!(g.by === S.me || isLead())) return fail('作った人か、代表・副代表だけが消せます'); if (ui.delq !== 'tg:' + g.id) { ui.delq = 'tg:' + g.id; return; } ui.delq = null; if (TRK.on === g.id) trkStop(); Object.keys(PH.d).filter((k) => k.indexOf('tk/' + g.id + '/') === 0).forEach((k) => { phPut(k, null); phQueue(k, null); }); S.tgroups = S.tgroups.filter((x) => x !== g); if (ui.tgEdit === g.id) ui.tgEdit = null; log('トラッキングのグループ「' + g.name + '」を削除'); toast('グループを消しました（記録も消えます）'); },
   admon() { if (!isAdmin()) return fail('アドミンだけができます'); const m = member(val('admwho')); if (!m || m.role === '代表') return; m.role = ADMIN; log(m.name + ' をアドミンにした'); toast(m.name + ' をアドミンにしました'); },
   admoff(el) { if (!isAdmin()) return fail('アドミンだけができます'); const m = member(el.dataset.v); if (!m || m.role !== ADMIN) return; if (ui.delq !== 'adm:' + m.name) { ui.delq = 'adm:' + m.name; return; } ui.delq = null; m.role = ''; log(m.name + ' のアドミンを外した'); toast(m.name + ' のアドミンを外しました'); },
   setme() { if (API) return syncRegister(); const n = val('nick'), mail = val('mail'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('メールアドレスを正しく入れてください'); if (!n) return fail('ニックネームを入れてください'); if (S.members.some((m) => norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています。別の名前にしてください'); S.me = n; S.members.unshift({ name: n, role: '', attrs: {}, pending: true }); },
@@ -1111,6 +1187,8 @@ document.addEventListener('change', (e) => {
   if (t.id === 'gpxin' && t.files && t.files[0]) gpxIn(t.files[0]);
   if (t.id === 'jfile' && t.files && t.files[0]) { const r = new FileReader(); r.onload = () => joinRead(String(r.result)); r.readAsText(t.files[0]); }
   if (t.dataset.c === 'wide') { const d = S.markDefs.find((x) => x.id === t.dataset.id); if (d) { d.wide = t.checked; log('記号「' + d.label + '」を広い地図で' + (t.checked ? '表示する' : '表示しない') + 'に変更'); save(); render(); } }
+  if (t.dataset.c === 'trkg') { ui.trkG = t.value; ui.trkD = D(0); ui.delq = null; render(); return; }
+  if (t.dataset.c === 'trkd') { ui.trkD = t.value; ui.delq = null; render(); return; }
   if (t.dataset.c === 'markkind' && t.value === '__ren') { if (ui.sheet) ui.sheet.ren = true; render(); const i = document.getElementById('mkname'); if (i) { i.focus(); i.select(); } return; }
   if (t.dataset.c === 'markkind') { const m = S.marks.find((x) => x.id === t.dataset.id); if (ui.sheet) ui.sheet.ren = false; if (m) { m.kind = t.value; log('記号の種類を「' + markDef(m.kind).label + '」に変更'); save(); render(); } }
 });
@@ -1126,3 +1204,5 @@ fixNames();
 render();
 if (API) syncInit();
 phOpen();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && TRK.on) { trkWake(); if (watchId === null) startHere(); } });
+setInterval(() => { if (ui.tab === 'map' && ui.trkShow && (ui.trkD || D(0)) === D(0) && !document.hidden && typeof syncNow === 'function') syncNow(); }, 15000);
