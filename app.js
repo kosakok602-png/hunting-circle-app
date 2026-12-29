@@ -229,7 +229,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-115';
+const VER = '12/30-116';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -288,14 +288,14 @@ function vHome() {
   // 決定した配車を、組ごとに出す（車・運転する人・乗る人・回る罠場）。自分の組は上に、濃い枠で出す
   [[0, '今日'], [1, '明日']].forEach((p) => {
     const A = S.assign[D(p[0])]; if (!A || !A.done) return;
-    const gs = A.groups.map((g, i) => ({ g: g, i: i, mine: g.members.includes(S.me) })).filter((x) => x.g.members.length || x.g.areas.length || x.g.dest).sort((a, b) => b.mine - a.mine);
+    const gs = A.groups.map((g, i) => ({ g: g, i: i, mine: g.members.includes(S.me) })).filter((x) => x.g.members.length || x.g.areas.length || gTasks(x.g).length).sort((a, b) => b.mine - a.mine);
     if (!gs.length) return;
     h += '<div style="margin:10px 0 14px"><b style="font-size:15px">【' + p[1] + ' ' + md(D(p[0])) + '】配車と見回り</b>' + (gs.some((x) => x.mine) ? '' : '<p class="note" style="margin:4px 0 0">あなたは、まだどの組にも入っていません。</p>') +
       gs.map((x) => { const g = x.g, names = g.areas.map((a) => (areaOf(a) || {}).name).filter(Boolean), drv = g.driver && g.members.includes(g.driver) ? g.driver : '';
         return '<button data-a="tab" data-v="check" style="display:block;width:100%;text-align:left;background:' + (x.mine ? '#F2F7F0' : '#fff') + ';border:' + (x.mine ? '2px solid #3F7D3A' : '1px solid #CCC') + ';border-radius:12px;padding:10px 12px;margin-top:8px;line-height:1.55">' +
           '<b style="font-size:16px">🚗 ' + esc(g.name || (x.i + 1) + '組') + '</b>' + (x.mine ? ' <span style="font-size:12px;font-weight:700;background:#3F7D3A;color:#fff;border-radius:10px;padding:2px 8px">あなたの組</span>' : '') +
           '<br><span style="font-size:14px"><span style="color:#666">乗る人</span>　' + (g.members.length ? g.members.map((n) => (n === S.me ? '<b>' + esc(n) + '</b>' : esc(n)) + (n === drv ? '（運転）' : '')).join('、') : 'まだいません') + '</span>' +
-          '<br><span style="font-size:14px"><span style="color:#666">回る罠場</span>　' + (names.length ? esc(names.join('・')) : g.dest ? 'なし' : '未定') + '</span>' + (g.dest ? '<br><span style="font-size:14px"><span style="color:#666">ほかの行き先</span>　<b>' + esc(g.dest) + '</b></span>' : '') + '</button>'; }).join('') + '</div>';
+          '<br><span style="font-size:14px"><span style="color:#666">回る罠場</span>　' + (names.length ? esc(names.join('・')) : gTasks(g).length ? 'なし' : '未定') + '</span>' + (gTasks(g).length ? '<br><span style="font-size:14px"><span style="color:#666">ほかにやること</span>　<b>' + esc(gTasks(g).join('・')) + '</b></span>' : '') + '</button>'; }).join('') + '</div>';
   });
   const L = S.lists.find((l) => l.id === 'todo');
   if (L) h += itemsHtml(L) + addRow('todo', 'やることを追加');
@@ -491,6 +491,9 @@ function carRow(g, ms) {
   const cars = ms.filter((m) => m.attrs.car), drv = cars.find((m) => m.name === g.driver) || cars[0], cap = g.cap || 0, over = cap && ms.length > cap;
   return '<div class="row" style="gap:6px;font-size:14px;flex-wrap:wrap"><span>🚗</span>' + (cars.length > 1 ? '<select class="inp" style="flex:none;width:auto;height:34px;font-size:14px;padding:0 6px" data-c="gdrv" data-g="' + g.id + '" aria-label="運転する人">' + cars.map((m) => '<option' + (m === drv ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select>' : '<b>' + (drv ? esc(drv.name) : '<span style="color:#B3261E">車を出せる人がいません</span>') + '</b>') + '<span style="flex:1"></span><span' + (over ? ' style="color:#B3261E;font-weight:700"' : '') + '>' + ms.length + (cap ? ' / ' + cap : '') + '人' + (over ? ' 超過' : '') + '</span><span style="display:inline-flex;align-items:center;gap:6px;flex:none"><button class="btn s" style="height:34px;width:34px;padding:0" data-a="gcap" data-g="' + g.id + '" data-v="-1" aria-label="定員を減らす">−</button><span style="font-size:12px;color:#666">定員' + (cap || 'なし') + '</span><button class="btn s" style="height:34px;width:34px;padding:0" data-a="gcap" data-g="' + g.id + '" data-v="1" aria-label="定員を増やす">＋</button></span></div>';
 }
+// 罠場以外のやること（買い物、巻狩りなど）。その日に足したものと、最近よく使ったものを選択肢に出す
+const gTasks = (g) => (g.tasks || []).concat(g.dest && !(g.tasks || []).includes(g.dest) ? [g.dest] : []);
+function taskNames(A) { const cnt = {}; Object.keys(S.assign).forEach((d) => S.assign[d].groups.forEach((g) => gTasks(g).forEach((n) => { cnt[n] = (cnt[n] || 0) + 1; }))); const cur = (A.tasks || []).concat(...A.groups.map(gTasks)); return [...new Set(cur.concat(Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 6)))]; }
 function getAssign(date) { if (!S.assign[date]) S.assign[date] = { groups: [{ id: uid(), areas: [], members: [] }, { id: uid(), areas: [], members: [] }], done: false }; return S.assign[date]; }
 function vAssign() {
   const d = ui.adate, A = getAssign(d), j = S.join[d] || {}, part = actives().filter((m) => j[m.name]);
@@ -501,7 +504,7 @@ function vAssign() {
   A.groups.forEach((g, i) => {
     const ms = g.members.map(member).filter((m) => m && j[m.name]); ms.forEach((m) => placed.add(m.name));
     const noReg = ms.length && !ms.some((m) => m.attrs.reg);
-    h += '<div class="grp" data-a="drop" data-g="' + g.id + '"><div class="row" style="justify-content:space-between"><input class="inp" style="flex:1;height:36px;font-weight:700;font-size:15px;border-color:#BBB" maxlength="12" data-c="gname" data-g="' + g.id + '" value="' + esc(g.name || (i + 1) + '組') + '" aria-label="組の名前（書き換えられます）"><button class="x" data-a="delgrp" data-g="' + g.id + '" aria-label="この組を消す">×</button></div>' + carRow(g, ms) + '<div class="row wrap" style="gap:4px">' + liveAreas().map((a) => '<button class="chip a' + (g.areas.includes(a.id) ? ' on' : '') + '" data-a="garea" data-g="' + g.id + '" data-v="' + a.id + '">' + esc(a.name) + '</button>').join('') + '</div><input class="inp" style="height:36px;font-size:14px" maxlength="30" data-c="gdest" data-g="' + g.id + '" value="' + esc(g.dest || '') + '" placeholder="ほかの行き先（例：巻狩り、解体所）" aria-label="罠場のほかの行き先"><div class="row wrap" style="gap:6px">' + ms.map(chip).join('') + '</div>' + (noReg ? '<div class="warn">狩猟者登録者がいません</div>' : '') + '</div>';
+    h += '<div class="grp" data-a="drop" data-g="' + g.id + '"><div class="row" style="justify-content:space-between"><input class="inp" style="flex:1;height:36px;font-weight:700;font-size:15px;border-color:#BBB" maxlength="12" data-c="gname" data-g="' + g.id + '" value="' + esc(g.name || (i + 1) + '組') + '" aria-label="組の名前（書き換えられます）"><button class="x" data-a="delgrp" data-g="' + g.id + '" aria-label="この組を消す">×</button></div>' + carRow(g, ms) + '<div class="row wrap" style="gap:4px">' + liveAreas().map((a) => '<button class="chip a' + (g.areas.includes(a.id) ? ' on' : '') + '" data-a="garea" data-g="' + g.id + '" data-v="' + a.id + '">' + esc(a.name) + '</button>').join('') + '</div><div class="row wrap" style="gap:4px">' + taskNames(A).map((n) => '<button class="chip a' + (gTasks(g).includes(n) ? ' on' : '') + '" data-a="gtask" data-g="' + g.id + '" data-v="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div><div class="row" style="gap:6px"><input class="inp" style="flex:1;height:36px;font-size:14px" maxlength="20" id="gt-' + g.id + '" placeholder="罠場以外のやることを書く（例：買い物）" aria-label="罠場以外のやることを足す"><button class="btn s" data-a="gtaskadd" data-g="' + g.id + '">追加</button></div><div class="row wrap" style="gap:6px">' + ms.map(chip).join('') + '</div>' + (noReg ? '<div class="warn">狩猟者登録者がいません</div>' : '') + '</div>';
   });
   h += '<button class="btn s" data-a="addgrp" style="margin-bottom:10px">＋ 組を増やす</button><div class="grp un" data-a="drop" data-g=""><b>まだ組に入っていない人</b><div class="row wrap" style="gap:6px">' + (part.filter((m) => !placed.has(m.name)).map(chip).join('') || '<span class="note">全員入りました</span>') + '</div></div>' +
     '<button class="btn p w" data-a="decide">' + (A.done ? '変更を決定する' : '決定する') + '</button></div>';
@@ -1276,6 +1279,8 @@ const act = {
   adate(el) { ui.adate = el.dataset.v; ui.sel = null; },
   pick(el) { ui.sel = ui.sel === el.dataset.n ? null : el.dataset.n; },
   drop(el) { if (ui.sel) { moveMember(ui.sel, el.dataset.g); getAssign(ui.adate); } },
+  gtask(el) { const A = getAssign(ui.adate), g = A.groups.find((x) => x.id === el.dataset.g), n = el.dataset.v; g.tasks = gTasks(g); delete g.dest; const i = g.tasks.indexOf(n); if (i < 0) g.tasks.push(n); else { g.tasks.splice(i, 1); if (!A.groups.some((x) => gTasks(x).includes(n))) A.tasks = (A.tasks || []).filter((x) => x !== n); } },
+  gtaskadd(el) { const A = getAssign(ui.adate), g = A.groups.find((x) => x.id === el.dataset.g), n = val('gt-' + g.id); if (!n) return fail('足したい内容を書いてください（例：買い物）'); g.tasks = gTasks(g); delete g.dest; if (!g.tasks.includes(n)) g.tasks.push(n); A.tasks = [...new Set((A.tasks || []).concat([n]))]; const i = document.getElementById('gt-' + g.id); if (i) i.value = ''; },
   garea(el) { const g = getAssign(ui.adate).groups.find((x) => x.id === el.dataset.g), i = g.areas.indexOf(el.dataset.v); if (i < 0) g.areas.push(el.dataset.v); else g.areas.splice(i, 1); },
   gcap(el) { const g = getAssign(ui.adate).groups.find((x) => x.id === el.dataset.g); if (!g) return; const c = (g.cap || 0) + +el.dataset.v; g.cap = c < 2 ? (+el.dataset.v > 0 ? 2 : 0) : Math.min(c, 10); },
   addgrp() { getAssign(ui.adate).groups.push({ id: uid(), areas: [], members: [] }); },
