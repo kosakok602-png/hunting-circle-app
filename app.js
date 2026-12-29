@@ -116,6 +116,11 @@ if (!S.drives) S.drives = [];
 if (!S.lists.some((l) => l.id === 'fb')) S.lists.push({ id: 'fb', name: 'アプリへの要望', items: [] });
 S.traps.forEach((t) => { if (t.gone === true) t.gone = D(0); });
 // 対応が済んだ要望。アプリが新しくなったとき、要望リストの同じ文に自動でチェックを入れる（1回だけ）
+// 内容がはっきりしない要望への、AIからの質問（要望の文 → 質問）。要望の下に出て、みんなが追記で答えられる
+const FB_NOTE = {
+  '見回りの項目は数字を先にだしてほしい': 'どの数字のことか、教えてください。①見回り表の罠の名前で番号を先に出す（例：「3 罠場A」） ②見回りで選ぶ項目（設置・起動・撤去など）に番号を付ける ③そのほか',
+  'カルレコからリアルタイムでデータを反映できるようにして': 'カルレコには、ほかのアプリから自動で読み取る仕組みが公開されていないため、作れません。カルレコで書き出したファイル（GPX）を「ファイルを読み込む」で取り込む形なら使えます。',
+};
 const FB_DONE = [
   '・罠以外のもの(例えば駐車場の位置)の位置情報も登録できるようにして',
   'マップを、地形図、航空写真、標準地図で切り替えられるようにする',
@@ -161,7 +166,7 @@ function shapeRows(kind, list) {
   const opts = SHAPES;
   return '<b style="font-size:14px;display:block;margin-top:10px">地図の記号の形</b><p class="note" style="margin:2px 0 6px">「▽ピン」はとがった先、「×」は交わる点が、正確な場所を指します。</p>' + list.map((d) => '<div class="row" style="min-height:44px;border-bottom:1px solid #EEE;gap:6px"><span style="flex:1;font-size:15px">' + esc(d.label) + '</span>' + opts.map((o) => '<button class="btn s' + ((d.shape === 's' ? 'c' : d.shape || 'c') === o[0] ? ' p' : ' dim') + '" style="height:36px;padding:0 10px" data-a="shape" data-k="' + kind + '" data-id="' + esc(d.id) + '" data-v="' + o[0] + '" aria-pressed="' + ((d.shape || 's') === o[0]) + '">' + o[1] + '</button>').join('') + '</div>').join('');
 }
-function fbAuto() { const l = (S.lists || []).find((x) => x.id === 'fb'); if (!l) return; l.items.forEach((i) => { if (!i.auto && FB_DONE.includes(String(i.text || '').replace(/\s/g, ''))) { i.auto = 1; if (!i.done) { i.done = true; i.doneBy = 'AI'; } } }); }
+function fbAuto() { const l = (S.lists || []).find((x) => x.id === 'fb'); if (!l) return; l.items.forEach((i) => { const q = FB_NOTE[String(i.text || '').replace(/\s/g, '')]; if (q && i.aiQ !== q) { i.ai = q; i.aiQ = q; } if (!i.auto && FB_DONE.includes(String(i.text || '').replace(/\s/g, ''))) { i.auto = 1; if (!i.done) { i.done = true; i.doneBy = 'AI'; } } }); }
 function fixNames() { fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
    S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; });   // 自分の名前を付けた罠（箱罠など）は、その名前で出す
   // 圏外で別々に付いて重なった番号は、後から設置したほうを振り直す
@@ -236,7 +241,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-123';
+const VER = '12/30-124';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -311,7 +316,15 @@ function vHome() {
 function itemsHtml(L) {
   const fb = L.id === 'fb', nv = (it) => (it.votes || []).length;
   return L.items.slice().sort((a, b) => a.done - b.done || (fb ? nv(b) - nv(a) : 0)).map((it) => '<div' + (fb ? ' style="display:flex;align-items:center;gap:8px"' : '') + '><button class="item' + (it.done ? ' done' : '') + '" style="flex:1" data-a="tick" data-l="' + L.id + '" data-i="' + it.id + '"><span class="box' + (it.done ? ' on' : '') + '">' + (it.done ? '✓' : '') + '</span><span><span class="t">' + esc(it.text) + '</span><br><span class="m">追加：' + esc(it.by) + (it.at ? '（' + md(it.at) + '）' : '') + (it.done && it.doneBy ? ' ・ 完了：' + esc(it.doneBy) : '') + '</span></span></button>' +
-    (fb ? '<button class="btn s' + ((it.votes || []).includes(S.me) ? ' p' : '') + '" style="flex:none" data-a="vote" data-i="' + it.id + '" aria-label="同じ要望に賛成">私も ' + nv(it) + '</button>' : '') + '</div>').join('');
+    (fb ? '<button class="btn s' + ((it.votes || []).includes(S.me) ? ' p' : '') + '" style="flex:none" data-a="vote" data-i="' + it.id + '" aria-label="同じ要望に賛成">私も ' + nv(it) + '</button>' : '') + '</div>' + (fb ? fbMore(it) : '')).join('');
+}
+// 要望の下に出すもの：AIからの質問、みんなの追記、追記を書く欄
+function fbMore(it) {
+  const open = ui.fbAdd === it.id;
+  return '<div style="margin:-2px 0 10px 44px;display:flex;flex-direction:column;gap:6px">' +
+    (it.ai ? '<div style="border:2px solid #3F7D3A;background:#F2F7F0;border-radius:10px;padding:8px 10px;font-size:14px;line-height:1.6"><b>' + (/教えて|？/.test(it.ai) ? 'AIからの質問' : 'AIからのコメント') + '</b><br>' + esc(it.ai) + (/教えて|？/.test(it.ai) ? '<br><span class="m" style="color:#555">下の「追記する」で答えてください。</span>' : '') + '</div>' : '') +
+    (it.adds || []).map((a) => '<div style="border-left:3px solid #BBB;padding:2px 0 2px 10px;font-size:14px;line-height:1.6">' + esc(a.t) + '<br><span class="m" style="color:#666">追記：' + esc(a.by) + (a.at ? '（' + md(a.at) + '）' : '') + '</span></div>').join('') +
+    (open ? '<div class="row"><input class="inp" id="fbadd" maxlength="200" placeholder="追記（例：どの画面の、どの数字か）" aria-label="追記"><button class="btn p s" style="height:44px" data-a="fbaddsave" data-i="' + it.id + '">追記する</button></div><p class="note" style="margin:0"><b style="color:#B3261E">実名は書かないでください。</b></p>' : '<div><button class="btn s dim" style="height:34px;font-size:13px" data-a="fbaddopen" data-i="' + it.id + '">＋ 追記する</button></div>') + '</div>';
 }
 const addRow = (lid, ph) => '<div class="row" style="margin-top:12px"><input class="inp" id="add_' + lid + '" placeholder="' + ph + '" aria-label="' + ph + '"><button class="btn p s" style="height:44px" data-a="additem" data-l="' + lid + '">追加</button></div>';
 // 種類などを消すための小さなボタンの列。1回押すと確認になり、もう1回で消える
@@ -1165,6 +1178,8 @@ const act = {
   close() { ui.sheet = null; ui.trap = null; ui.pin = null; ui.optEdit = false; ui.optSel = null; },
   tick(el) { const it = S.lists.find((l) => l.id === el.dataset.l).items.find((i) => i.id === el.dataset.i); it.done = !it.done; it.doneBy = it.done ? S.me : ''; },
   additem(el) { const t = val('add_' + el.dataset.l); if (!t) return; const l = S.lists.find((x) => x.id === el.dataset.l); if (l.id === 'fb' && l.items.some((i) => norm(i.text) === norm(t))) return fail('同じ要望がすでにあります。下の一覧で「私も」を押してください'); l.items.push({ id: uid(), text: t, by: S.me, at: D(0), done: false }); },
+  fbaddopen(el) { ui.fbAdd = ui.fbAdd === el.dataset.i ? null : el.dataset.i; setTimeout(() => { const i = document.getElementById('fbadd'); if (i) i.focus(); }, 0); },
+  fbaddsave(el) { const t = val('fbadd'); if (!t) return fail('追記の内容を書いてください'); const it = S.lists.find((x) => x.id === 'fb').items.find((i) => i.id === el.dataset.i); if (!it) return; it.adds = (it.adds || []).concat([{ t: t.slice(0, 200), by: S.me, at: D(0) }]).slice(-20); ui.fbAdd = null; toast('追記しました'); },
   vote(el) { const it = S.lists.find((x) => x.id === 'fb').items.find((i) => i.id === el.dataset.i); it.votes = it.votes || []; if (it.votes.includes(S.me)) it.votes = it.votes.filter((n) => n !== S.me); else it.votes.push(S.me); },
   list(el) { ui.list = el.dataset.v; },
   addlist() { const n = val('newlist'); if (!n) return; const id = uid(); S.lists.push({ id: id, name: n, items: [] }); ui.list = id; log('リスト「' + n + '」を追加'); },
