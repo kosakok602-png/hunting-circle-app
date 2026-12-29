@@ -165,3 +165,6 @@ nav{z-index:1200}.sheet{z-index:1250}.toast{z-index:1300}
 .fh.solo{border:1.5px solid #1A1A1A;border-radius:12px}
 .fold.on>.fh{background:#1A1A1A;color:#fff}.fold.on>.fh small{color:#DDD}
 .fb{padding:12px;display:flex;flex-direction:column;gap:10px;border-top:1.5px solid #1A1A1A}
+.grp .chip[data-a=pick]{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.grp.over{background:#EDEDED;border-width:2px;border-style:solid}
+.dragghost{position:fixed;z-index:9999;pointer-events:none;transform:translate(-50%,-130%) scale(1.12);box-shadow:0 6px 16px rgba(0,0,0,.35);display:inline-flex;align-items:center;gap:4px;white-space:nowrap}

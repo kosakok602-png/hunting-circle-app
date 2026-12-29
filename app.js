@@ -206,7 +206,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-89';
+const VER = '12/29-90';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -267,7 +267,7 @@ function vHome() {
     if (m && m.done) {
       const names = m.g.areas.map((a) => (areaOf(a) || {}).name).filter(Boolean).join('・') || '罠場未定';
       const co = m.g.members.filter((n) => n !== S.me).join('、') || 'なし';
-      h += '<button class="item" data-a="tab" data-v="check"><span class="box">›</span><span><span class="t">【' + p[1] + '】' + esc(names) + 'の見回り</span><br><span class="m">' + (m.i + 1) + '組 ・ 同行：' + esc(co) + '</span></span></button>';
+      h += '<button class="item" data-a="tab" data-v="check"><span class="box">›</span><span><span class="t">【' + p[1] + '】' + esc(names) + 'の見回り</span><br><span class="m">' + esc(m.g.name || (m.i + 1) + '組') + ' ・ 同行：' + esc(co) + '</span></span></button>';
     }
   });
   const L = S.lists.find((l) => l.id === 'todo');
@@ -453,17 +453,22 @@ function vJoin() {
     '<button class="btn p w" style="margin-top:16px" data-a="tab" data-v="assign">振り分けへ</button></div>';
   return h;
 }
+// 組ごとの車：運転する人（車を出せる人から選ぶ）と、乗れる人数
+function carRow(g, ms) {
+  const cars = ms.filter((m) => m.attrs.car), drv = cars.find((m) => m.name === g.driver) || cars[0], cap = g.cap || 0, over = cap && ms.length > cap;
+  return '<div class="row" style="gap:6px;font-size:14px;flex-wrap:wrap"><span>🚗</span>' + (cars.length > 1 ? '<select class="inp" style="flex:none;width:auto;height:34px;font-size:14px;padding:0 6px" data-c="gdrv" data-g="' + g.id + '" aria-label="運転する人">' + cars.map((m) => '<option' + (m === drv ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select>' : '<b>' + (drv ? esc(drv.name) : '<span style="color:#B3261E">車を出せる人がいません</span>') + '</b>') + '<span style="flex:1"></span><span' + (over ? ' style="color:#B3261E;font-weight:700"' : '') + '>' + ms.length + (cap ? ' / ' + cap : '') + '人' + (over ? ' 超過' : '') + '</span><span style="display:inline-flex;align-items:center;gap:6px;flex:none"><button class="btn s" style="height:34px;width:34px;padding:0" data-a="gcap" data-g="' + g.id + '" data-v="-1" aria-label="定員を減らす">−</button><span style="font-size:12px;color:#666">定員' + (cap || 'なし') + '</span><button class="btn s" style="height:34px;width:34px;padding:0" data-a="gcap" data-g="' + g.id + '" data-v="1" aria-label="定員を増やす">＋</button></span></div>';
+}
 function getAssign(date) { if (!S.assign[date]) S.assign[date] = { groups: [{ id: uid(), areas: [], members: [] }, { id: uid(), areas: [], members: [] }], done: false }; return S.assign[date]; }
 function vAssign() {
   const d = ui.adate, A = getAssign(d), j = S.join[d] || {}, part = actives().filter((m) => j[m.name]);
-  const chip = (m) => '<button class="chip' + (ui.sel === m.name ? ' on' : '') + '" draggable="true" data-a="pick" data-n="' + esc(m.name) + '">' + esc(m.name) + (marks(m) ? ' <span style="font-size:12px">' + esc(marks(m)) + '</span>' : '') + '</button>';
-  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>振り分け</h1><button class="btn s" data-a="tab" data-v="join">‹ 参加表</button></div><div class="seg"><button class="chip' + (d === D(0) ? ' on' : '') + '" data-a="adate" data-v="' + D(0) + '">今日 ' + md(D(0)) + '</button><button class="chip' + (d === D(1) ? ' on' : '') + '" data-a="adate" data-v="' + D(1) + '">明日 ' + md(D(1)) + '</button><input class="inp" type="date" id="adate" value="' + d + '" style="flex:none;width:150px;height:40px" aria-label="日付を選ぶ"></div>' +
-    '<p class="sub">名前をタップしてから、入れたい組の枠をタップします（パソコンではドラッグでも動きます）。' + md(d) + ' に参加を入れた ' + part.length + '人が出ています。' + (ui.sel && member(ui.sel) ? '<br><b>「' + esc(ui.sel) + '」を選択中' + (member(ui.sel).role ? '（' + esc(member(ui.sel).role) + '）' : '') + '</b>' : '') + (A.done ? '<br><b>この日は決定済みです。動かすと変更できます。</b>' : '') + '</p>';
+  const chip = (m) => '<button class="chip' + (ui.sel === m.name ? ' on' : '') + '" data-a="pick" data-n="' + esc(m.name) + '">' + esc(m.name) + (marks(m) ? ' <span style="font-size:12px">' + esc(marks(m)) + '</span>' : '') + '</button>';
+  let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>配車・振り分け</h1><button class="btn s" data-a="tab" data-v="join">‹ 参加表</button></div><div class="seg"><button class="chip' + (d === D(0) ? ' on' : '') + '" data-a="adate" data-v="' + D(0) + '">今日 ' + md(D(0)) + '</button><button class="chip' + (d === D(1) ? ' on' : '') + '" data-a="adate" data-v="' + D(1) + '">明日 ' + md(D(1)) + '</button>' + [...new Set(Object.keys(S.assign).filter((k) => k > D(1) && S.assign[k].groups.some((g) => g.members.length)).concat(d > D(1) ? [d] : []))].sort().slice(0, 5).map((k) => '<button class="chip' + (d === k ? ' on' : '') + '" data-a="adate" data-v="' + k + '">' + md(k) + '（' + wd(k) + '）</button>').join('') + '<input class="inp" type="date" id="adate" value="' + d + '" style="flex:none;width:150px;height:40px" aria-label="日付を選ぶ"></div>' +
+    '<p class="sub"><b>名前を指でつかんで、乗せたい組の枠まで動かします。</b>タップしてから枠をタップでも入ります。組の名前は書き換えられます（例：1号車、軽トラ）。日付ごとに別々に決められます。' + md(d) + ' に参加を入れた ' + part.length + '人が出ています。' + (ui.sel && member(ui.sel) ? '<br><b>「' + esc(ui.sel) + '」を選択中' + (member(ui.sel).role ? '（' + esc(member(ui.sel).role) + '）' : '') + '</b>' : '') + (A.done ? '<br><b>この日は決定済みです。動かすと変更できます。</b>' : '') + '</p>';
   const placed = new Set();
   A.groups.forEach((g, i) => {
     const ms = g.members.map(member).filter((m) => m && j[m.name]); ms.forEach((m) => placed.add(m.name));
     const noReg = ms.length && !ms.some((m) => m.attrs.reg);
-    h += '<div class="grp" data-a="drop" data-g="' + g.id + '"><div class="row" style="justify-content:space-between"><b>' + (i + 1) + '組</b><button class="x" data-a="delgrp" data-g="' + g.id + '" aria-label="この組を消す">×</button></div><div class="row wrap" style="gap:4px">' + liveAreas().map((a) => '<button class="chip a' + (g.areas.includes(a.id) ? ' on' : '') + '" data-a="garea" data-g="' + g.id + '" data-v="' + a.id + '">' + esc(a.name) + '</button>').join('') + '</div><div class="row wrap" style="gap:6px">' + ms.map(chip).join('') + '</div>' + (noReg ? '<div class="warn">狩猟者登録者がいません</div>' : '') + '</div>';
+    h += '<div class="grp" data-a="drop" data-g="' + g.id + '"><div class="row" style="justify-content:space-between"><input class="inp" style="flex:1;height:36px;font-weight:700;font-size:15px;border-color:#BBB" maxlength="12" data-c="gname" data-g="' + g.id + '" value="' + esc(g.name || (i + 1) + '組') + '" aria-label="組の名前（書き換えられます）"><button class="x" data-a="delgrp" data-g="' + g.id + '" aria-label="この組を消す">×</button></div>' + carRow(g, ms) + '<div class="row wrap" style="gap:4px">' + liveAreas().map((a) => '<button class="chip a' + (g.areas.includes(a.id) ? ' on' : '') + '" data-a="garea" data-g="' + g.id + '" data-v="' + a.id + '">' + esc(a.name) + '</button>').join('') + '</div><div class="row wrap" style="gap:6px">' + ms.map(chip).join('') + '</div>' + (noReg ? '<div class="warn">狩猟者登録者がいません</div>' : '') + '</div>';
   });
   h += '<button class="btn s" data-a="addgrp" style="margin-bottom:10px">＋ 組を増やす</button><div class="grp un" data-a="drop" data-g=""><b>まだ組に入っていない人</b><div class="row wrap" style="gap:6px">' + (part.filter((m) => !placed.has(m.name)).map(chip).join('') || '<span class="note">全員入りました</span>') + '</div></div>' +
     '<button class="btn p w" data-a="decide">' + (A.done ? '変更を決定する' : '決定する') + '</button></div>';
@@ -1106,6 +1111,7 @@ const act = {
   pick(el) { ui.sel = ui.sel === el.dataset.n ? null : el.dataset.n; },
   drop(el) { if (ui.sel) { moveMember(ui.sel, el.dataset.g); getAssign(ui.adate); } },
   garea(el) { const g = getAssign(ui.adate).groups.find((x) => x.id === el.dataset.g), i = g.areas.indexOf(el.dataset.v); if (i < 0) g.areas.push(el.dataset.v); else g.areas.splice(i, 1); },
+  gcap(el) { const g = getAssign(ui.adate).groups.find((x) => x.id === el.dataset.g); if (!g) return; const c = (g.cap || 0) + +el.dataset.v; g.cap = c < 2 ? (+el.dataset.v > 0 ? 2 : 0) : Math.min(c, 10); },
   addgrp() { getAssign(ui.adate).groups.push({ id: uid(), areas: [], members: [] }); },
   delgrp(el) { const A = getAssign(ui.adate); A.groups = A.groups.filter((g) => g.id !== el.dataset.g); },
   decide() { const A = getAssign(ui.adate); A.done = true; log(md(ui.adate) + ' の振り分けを決定'); toast('決定しました。組に入った人のホーム「やること」に入ります'); },
@@ -1301,6 +1307,8 @@ document.addEventListener('change', (e) => {
   if (t.id === 'phin' && t.files && t.files[0]) phIn(t.files[0], t.dataset.t);
   if (t.id === 'mvarea') { const on = t.value === '__ren', r = document.getElementById('renrow'), bt = document.getElementById('mvbtn'); if (ui.sheet) ui.sheet.ren = on; if (r) r.style.display = on ? '' : 'none'; if (bt) bt.style.display = on ? 'none' : ''; if (on) { const i = document.getElementById('renarea'); i.focus(); i.select(); } }
   if (t.id === 'tarea') { const r = document.getElementById('tareanewrow'), on = t.value === '__new'; if (ui.sheet) ui.sheet.newa = on; if (r) { r.style.display = on ? '' : 'none'; if (on) document.getElementById('tareanew').focus(); } }
+  if (t.dataset.c === 'gname') { const g = getAssign(ui.adate).groups.find((x) => x.id === t.dataset.g); if (g) { g.name = t.value.trim(); save(); } return; }
+  if (t.dataset.c === 'gdrv') { const g = getAssign(ui.adate).groups.find((x) => x.id === t.dataset.g); if (g) { g.driver = t.value; save(); render(); } return; }
   if (t.id === 'adate' && t.value) { ui.adate = t.value; ui.sel = null; render(); }
   if (t.id === 'gpxin' && t.files && t.files[0]) gpxIn(t.files[0]);
   if (t.id === 'jfile' && t.files && t.files[0]) { const r = new FileReader(); r.onload = () => joinRead(String(r.result)); r.readAsText(t.files[0]); }
@@ -1315,6 +1323,23 @@ document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.
 ['pointerup', 'pointercancel', 'pointermove'].forEach((n) => document.addEventListener(n, (e) => { if (n === 'pointermove' && Math.abs(e.movementX) + Math.abs(e.movementY) < 4) return; clearTimeout(pressTimer); }));
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('.cell')) e.preventDefault(); });
 // パソコンではドラッグでも振り分けられる
+// 振り分け：名前の札を指でつかんで、組の枠まで動かす
+let DG = null;
+document.addEventListener('pointerdown', (e) => { const c = e.target.closest('[data-a="pick"]'); if (!c || ui.tab !== 'assign') return; DG = { n: c.dataset.n, el: c, x: e.clientX, y: e.clientY, id: e.pointerId, on: false }; });
+document.addEventListener('pointermove', (e) => {
+  if (!DG || e.pointerId !== DG.id) return;
+  if (!DG.on) { if (Math.hypot(e.clientX - DG.x, e.clientY - DG.y) < 6) return; DG.on = true; const g = DG.el.cloneNode(true); g.className = 'chip on dragghost'; document.body.appendChild(g); DG.ghost = g; DG.el.style.opacity = '.3'; }
+  e.preventDefault(); DG.ghost.style.left = e.clientX + 'px'; DG.ghost.style.top = e.clientY + 'px';
+  const t = document.elementFromPoint(e.clientX, e.clientY), z = t && t.closest('[data-a="drop"]'); document.querySelectorAll('.grp.over').forEach((x) => { if (x !== z) x.classList.remove('over'); }); if (z) z.classList.add('over');
+  const sc = document.getElementById('view'), h = window.innerHeight; if (e.clientY < 90) (sc && sc.scrollHeight > sc.clientHeight ? sc : document.scrollingElement).scrollTop -= 14; else if (e.clientY > h - 150) (sc && sc.scrollHeight > sc.clientHeight ? sc : document.scrollingElement).scrollTop += 14;
+}, { passive: false });
+const dgEnd = (e) => {
+  if (!DG || e.pointerId !== DG.id) return; const d = DG; DG = null; if (!d.on) return;
+  d.ghost.remove(); const t = e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY) : null, z = t && t.closest('[data-a="drop"]');
+  ui.noclick = Date.now(); ui.sel = null; if (z) { moveMember(d.n, z.dataset.g); save(); } render();
+};
+document.addEventListener('pointerup', dgEnd); document.addEventListener('pointercancel', dgEnd);
+document.addEventListener('click', (e) => { if (ui.noclick && Date.now() - ui.noclick < 80) { e.stopPropagation(); e.preventDefault(); } }, true);
 document.addEventListener('dragstart', (e) => { const c = e.target.closest('[data-a="pick"]'); if (c) { ui.sel = c.dataset.n; e.dataTransfer.setData('text/plain', c.dataset.n); } });
 document.addEventListener('dragover', (e) => { if (e.target.closest('[data-a="drop"]')) e.preventDefault(); });
 document.addEventListener('drop', (e) => { const g = e.target.closest('[data-a="drop"]'); if (!g || !ui.sel) return; e.preventDefault(); moveMember(ui.sel, g.dataset.g); save(); render(); });
