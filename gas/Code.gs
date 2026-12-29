@@ -17,10 +17,11 @@ function sheet_(name, head) {
 }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function doPost(e) {
-  var lock = LockService.getScriptLock(); lock.waitLock(25000);
-  try { var q = JSON.parse(e.postData.contents); return out_(API_[q.a] ? API_[q.a](q) : { err: '不明な操作です' }); }
+  // 同時に来たら順番を待つ。待ちきれないときは、エラーの画面ではなく「busy」を返す（アプリが少し待ってやり直す）
+  var lock = LockService.getScriptLock(), got = false;
+  try { got = lock.tryLock(20000); if (!got) return out_({ err: 'busy' }); var q = JSON.parse(e.postData.contents); return out_(API_[q.a] ? API_[q.a](q) : { err: '不明な操作です' }); }
   catch (err) { return out_({ err: String(err) }); }
-  finally { lock.releaseLock(); }
+  finally { if (got) lock.releaseLock(); }
 }
 // Googleマップのリンクを調べる許可を出すためのもの。編集画面でこれを選んで「実行」を押すと、許可の画面が出ます（1回だけ）。
 // ほかのスプレッドシートを読む許可を出すためのもの（参加表をリンクから読むとき）。編集画面でこれを選んで「実行」を押すと、許可の画面が出ます（1回だけ）。
@@ -45,10 +46,24 @@ function data_() {
 function put_(d, k, json, t, by) {
   var i = d.idx[k];
   if (i !== undefined) { if (d.v[i][2] > t) return false; d.v[i] = [k, json, t, by, ++d.rev]; }
-  else { d.v.push([k, json, t, by, ++d.rev]); d.idx[k] = d.v.length - 1; }
+  else { d.v.push([k, json, t, by, ++d.rev]); d.idx[k] = d.v.length - 1; i = d.v.length - 1; }
+  d.lo = d.lo === undefined ? i : Math.min(d.lo, i); d.hi = d.hi === undefined ? i : Math.max(d.hi, i);   // 変わった行の範囲を覚えておく
   return true;
 }
-function flush_(d) { d.s.getRange(1, 1, d.v.length, 2).setNumberFormat('@'); d.s.getRange(1, 1, d.v.length, 5).setValues(d.v); }
+// 変わった行の範囲だけを書く（表全体を毎回書き直すと遅く、混み合う原因になるため）
+function flush_(d) {
+  if (d.lo === undefined) return;
+  var n = d.hi - d.lo + 1; d.s.getRange(d.lo + 1, 1, n, 2).setNumberFormat('@'); d.s.getRange(d.lo + 1, 1, n, 5).setValues(d.v.slice(d.lo, d.hi + 1));
+  d.lo = d.hi = undefined;
+}
+// 人が見るための表の書き直しは、多くても約1分半に1回にする。飛ばした分は、次の送受信で書き直す。
+function viewsSoon_(d, changed) {
+  var c = CacheService.getScriptCache(), p = PropertiesService.getScriptProperties();
+  if (changed) p.setProperty('vwDirty', '1'); else if (p.getProperty('vwDirty') !== '1') return;
+  if (c.get('vwWait')) return;
+  c.put('vwWait', '1', 90); p.setProperty('vwDirty', '0');
+  try { views_(d); } catch (err) { /* 表の書き直しに失敗しても、データは保存済み */ }
+}
 function get_(d, k) { var i = d.idx[k]; return i === undefined || !d.v[i][1] ? null : JSON.parse(d.v[i][1]); }
 
 // ログインの合言葉は、端末ごとに1つ。5台まで、最後に使ってから約1か月有効。
@@ -185,7 +200,9 @@ var API_ = {
     }
     var now = Date.now(), n = 0, ops = q.ops || [];
     for (i = 0; i < ops.length; i++) { var o = ops[i]; if (typeof o.k !== 'string' || !o.k) continue; if (put_(d, o.k, o.v == null ? '' : String(o.v), Math.min(Number(o.t) || now, now + 60000), nick)) n++; }
-    if (n) { flush_(d); try { views_(d); } catch (err) { /* 表の書き直しに失敗しても、データは保存済み */ } }
+    var seen = false; for (i = 0; i < ops.length; i++) if (ops[i] && typeof ops[i].k === 'string' && ops[i].k.indexOf('tk/') !== 0 && ops[i].k.indexOf('pd/') !== 0) seen = true;   // 軌跡と写真だけなら、表は書き直さない
+    if (n) flush_(d);
+    viewsSoon_(d, n > 0 && seen);
     var since = Number(q.since) || 0, recs = [];
     for (i = 1; i < d.v.length; i++) if (d.v[i][4] > since) recs.push({ k: d.v[i][0], v: d.v[i][1] || null });
     return { rev: d.rev, recs: recs };

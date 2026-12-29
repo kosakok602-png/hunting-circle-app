@@ -56,7 +56,7 @@ function syncDiff() {
   });
   SY.base = cur; sySave();
 }
-let syBusy = false, syTimer = null, syErr = '';
+let syBusy = false, syTimer = null, syErr = '', syFail = 0;
 function syncSoon(ms) { clearTimeout(syTimer); syTimer = setTimeout(syncNow, ms === undefined ? 1200 : ms); }
 function syncAfterSave() { if (!API || !SY.token) return; syncDiff(); syncUI(); if (SY.out.length) syncSoon(); }
 function syncUI() {
@@ -72,9 +72,10 @@ function syncNow() {
   const sent = SY.pulled ? SY.out.slice() : [], psent = SY.pulled && typeof PH !== 'undefined' ? PH.out.slice(0, 4) : [];   // 写真は大きいので、少しずつ送る
   return api({ a: 'sync', token: SY.token, since: SY.rev, ops: sent.concat(psent) }).then((r) => {
     syBusy = false;
+    if (r.err === 'busy') throw new Error('混み合っています');
     if (r.err === 'auth') { SY.token = ''; SY.status = ''; S.me = null; sySave(); save(); render(); return; }
     if (r.err) throw new Error(r.err);
-    syErr = '';
+    syErr = ''; syFail = 0;
     if (r.pending || r.out) { SY.status = r.out ? 'out' : 'pending'; sySave(); render(); return; }
     SY.status = 'ok';
     SY.out = SY.out.filter((o) => !sent.some((x) => x.k === o.k && x.t === o.t));
@@ -92,7 +93,7 @@ function syncNow() {
     if (pchg && !changed) { ui.keep = true; render(); }
     syncDiff(); sySave(); syncUI();
     if (SY.out.length || (typeof PH !== 'undefined' && PH.out.length)) syncSoon(first ? 0 : 1500);
-  }).catch((e) => { syBusy = false; syErr = String((e && e.message) || e).slice(0, 80); syncUI(); });
+  }).catch((e) => { syBusy = false; syFail++; const m = String((e && e.message) || e).slice(0, 80); syErr = (/Load failed|Failed to fetch|NetworkError/i.test(m) ? 'つながりませんでした' : m) + (syFail <= 4 ? '（自動でやり直します）' : ''); syncUI(); if (syFail <= 4) syncSoon(4000 * syFail + Math.random() * 3000); });   // 失敗したら、間をあけて自動でやり直す
 }
 // 登録の画面（スプレッドシートにつないだとき）
 function vCode() {
