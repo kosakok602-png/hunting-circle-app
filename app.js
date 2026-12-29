@@ -206,7 +206,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-92';
+const VER = '12/29-93';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -841,7 +841,10 @@ function render() {
   const tabs = [['home', 'ホーム'], ['map', '地図'], ['check', '見回り'], ['join', '参加'], ['list', 'リスト'], ['set', '設定']];
   const cur = ui.tab === 'assign' ? 'join' : ui.tab, isMap = ui.tab === 'map';
   $('nav').style.display = ''; $('nav').innerHTML = tabs.map((t) => '<button class="' + (cur === t[0] ? 'on' : '') + '" data-a="tab" data-v="' + t[0] + '"' + (cur === t[0] ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + NAV_IC[t[0]] + '</svg><span>' + t[1] + '</span></button>').join('');
-  $('sheetbox').innerHTML = ui.sheet ? '<div class="sheet">' + vSheet() + '</div>' : '';
+  // 下から出る画面は、同じ画面を描き直すあいだ、スクロールの位置を保つ
+  const shOld = $('sheetbox').firstElementChild, shKey = ui.sheet ? [ui.sheet.k, ui.sheet.t || ui.sheet.m || ''].join(':') : '', shTop = shOld && shOld.dataset.key === shKey ? shOld.scrollTop : 0;
+  $('sheetbox').innerHTML = ui.sheet ? '<div class="sheet" data-key="' + esc(shKey) + '">' + vSheet() + '</div>' : '';
+  if (shTop && $('sheetbox').firstElementChild) $('sheetbox').firstElementChild.scrollTop = shTop;
   view.style.display = isMap ? 'none' : ''; $('mapbox').style.visibility = isMap ? 'visible' : 'hidden';
   if (isMap) {
     initMap();
