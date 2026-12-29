@@ -175,3 +175,14 @@ nav{z-index:1200}.sheet{z-index:1250}.toast{z-index:1300}
 .hud .sc i{display:block;height:6px;border:2px solid #1A1A1A;border-top:0;min-width:20px}
 .hud .sc span{color:#666}
 .hud .on{font-weight:700;border-top:1px solid #DDD;margin-top:3px;padding-top:3px}
+
+/* 地図の操作と下の帯：濃い灰色の地に白い字、選んでいるものは緑 */
+.rb,.mchip{background:rgba(38,40,38,.92);color:#fff;border-color:rgba(38,40,38,.92);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.rb.on,.mchip.on{background:#3F7D3A;border-color:#3F7D3A;color:#fff}
+.hud{background:rgba(38,40,38,.9);color:#fff;border-color:transparent;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.hud .sc i{border-color:#fff}.hud .sc span{color:#B9BDB6}.hud .on{border-top-color:#555;color:#9AD08F}
+nav{background:#262826;border-top-color:#262826}
+nav button{color:#A9ADA6}
+nav button.on{color:#7DC470;border-top-color:#7DC470}
+#syncbar{background:#3F7D3A}
+.hud .cp{display:flex;align-items:center;gap:6px}.hud .cp svg{width:22px;height:22px;flex:none}

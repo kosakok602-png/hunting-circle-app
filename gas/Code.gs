@@ -23,6 +23,8 @@ function doPost(e) {
   finally { lock.releaseLock(); }
 }
 // Googleマップのリンクを調べる許可を出すためのもの。編集画面でこれを選んで「実行」を押すと、許可の画面が出ます（1回だけ）。
+// ほかのスプレッドシートを読む許可を出すためのもの（参加表をリンクから読むとき）。編集画面でこれを選んで「実行」を押すと、許可の画面が出ます（1回だけ）。
+function allowSheets() { SpreadsheetApp.openById(ss_().getId()); Logger.log('許可できました。'); }
 function allowLinks() { UrlFetchApp.fetch('https://www.google.com/generate_204', { muteHttpExceptions: true }); Logger.log('許可できました。アプリでもう一度リンクを試してください。'); }
 // 開発の担当が要望を読むための窓口。ふだんは閉じていて、アプリの設定で「要望を開発担当に見せる」を押してから1時間だけ開く。
 // 返すのは、要望の文・日付・「私も」の人数・対応済みかだけ（名前やメールは返さない）
@@ -130,6 +132,25 @@ var API_ = {
     return { ok: true, nick: nick };
   },
   // Googleマップの短い共有リンクをたどって、場所（緯度・経度）を調べる。Googleのリンク以外は受け付けない。
+  // スプレッドシートのリンクから、表の中身（見えている文字）を読む。参加表の読み込み用。
+  // このスクリプトの持ち主が開けるシートを読むので、使えるのは代表・副代表・アドミンだけにしている。
+  sheet: function (q) {
+    var m = members_(), nick = '', i, j;
+    for (i = 1; i < m.v.length && !nick; i++) { var ts = toks_(m.v[i][3]); for (j = 0; j < ts.length; j++) if (q.token && ts[j][0] === String(q.token)) nick = String(m.v[i][1]); }
+    if (!nick) return { err: 'auth' };
+    var me = get_(data_(), 'members/' + nick);
+    if (!me || ['代表', '副代表', 'アドミン'].indexOf(me.role) < 0) return { err: 'リンクから読めるのは、代表・副代表・アドミンだけです。表をコピーして貼り付けてください' };
+    var u = String(q.url || ''), x = u.match(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/([\w-]+)/), gid = (u.match(/[#&?]gid=(\d+)/) || [])[1];
+    if (!x) return { err: 'スプレッドシートのリンクではありません' };
+    var ss, sh = null;
+    try { ss = SpreadsheetApp.openById(x[1]); } catch (err) { return { err: 'このスプレッドシートを開けませんでした。アプリを設置した人が見られる表か、確かめてください' }; }
+    if (gid) { var all = ss.getSheets(); for (i = 0; i < all.length; i++) if (String(all[i].getSheetId()) === gid) sh = all[i]; }
+    if (!sh) sh = ss.getSheets()[0];
+    var rows = Math.min(sh.getLastRow(), 300), cols = Math.min(sh.getLastColumn(), 120);
+    if (rows < 1 || cols < 1) return { err: 'このシートは空です' };
+    var v = sh.getRange(1, 1, rows, cols).getDisplayValues();
+    return { tsv: v.map(function (r) { return r.map(function (c) { return String(c).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n') };
+  },
   resolve: function (q) {
     var m = members_(), okTok = false, i, j;
     for (i = 1; i < m.v.length && !okTok; i++) { var ts = toks_(m.v[i][3]); for (j = 0; j < ts.length; j++) if (q.token && ts[j][0] === String(q.token)) okTok = true; }
