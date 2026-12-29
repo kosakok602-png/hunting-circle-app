@@ -206,7 +206,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-93';
+const VER = '12/29-94';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -325,7 +325,15 @@ function phSent(list) { list.forEach((o) => { const c = PH.out.find((x) => x.k =
 const phRaw = (c) => (c && c[0] === '"' ? JSON.parse(c) : c);   // 古い版は、そのままの文字で入れていた
 function phUrl(p) { let u = ''; for (let i = 0; i < p.n; i++) { const c = PH.d['pd/' + p.id + '/' + i]; if (c == null) return ''; u += phRaw(c); } return u; }
 function phDrop(list) { list.forEach((p) => { for (let i = 0; i < p.n; i++) { phPut('pd/' + p.id + '/' + i, null); phQueue('pd/' + p.id + '/' + i, null); } }); S.photos = (S.photos || []).filter((p) => !list.includes(p)); }
-function phIn(file, trapId) {
+// 何枚かまとめて選んだとき：空きの分だけ、1枚ずつ順に取り込む
+function phInMany(files, trapId) {
+  const room = 6 - photosOf(trapId).length, list = [...files].slice(0, Math.max(room, 0)), skip = files.length - list.length; let ok = 0, ng = 0, i = 0;
+  if (!list.length) { toast('写真は罠1基につき6枚までです。どれかを消してから足してください'); render(); return; }
+  if (list.length === 1 && !skip) return phIn(list[0], trapId);
+  const next = () => { if (i >= list.length) { toast('写真を ' + ok + '枚 追加しました' + (ng ? '（' + ng + '枚は読めませんでした）' : '') + (skip ? '。6枚までのため、' + skip + '枚は入れていません' : '') + '。写真を押すと説明を書けます'); save(); render(); return; } toast('写真を取り込んでいます… ' + (i + 1) + ' / ' + list.length); render(); phIn(list[i++], trapId, (good) => { if (good) ok++; else ng++; setTimeout(next, 30); }); };
+  next();
+}
+function phIn(file, trapId, cb) {
   const t = S.traps.find((x) => x.id === trapId); if (!t) return;
   if (photosOf(trapId).length >= 6) { toast('写真は罠1基につき6枚までです。どれかを消してから足してください'); render(); return; }
   const url = URL.createObjectURL(file), im = new Image();
@@ -336,9 +344,9 @@ function phIn(file, trapId) {
     const id = uid(), n = Math.ceil(out.length / 40000);
     for (let i = 0; i < n; i++) { const c = JSON.stringify(out.slice(i * 40000, (i + 1) * 40000)); phPut('pd/' + id + '/' + i, c); phQueue('pd/' + id + '/' + i, c); }
     (S.photos = S.photos || []).push({ id: id, trap: trapId, by: S.me, date: D(0), note: '', n: n });
-    log('罠「' + t.name + '」に写真を追加'); ui.sheet = { k: 'photo', p: id, fresh: true }; save(); render();
+    log('罠「' + t.name + '」に写真を追加'); if (cb) { save(); return cb(true); } ui.sheet = { k: 'photo', p: id, fresh: true }; save(); render();
   };
-  im.onerror = () => { URL.revokeObjectURL(url); toast('この写真は読めませんでした。スクリーンショットにしてから選ぶと読めることがあります'); render(); };
+  im.onerror = () => { URL.revokeObjectURL(url); if (cb) return cb(false); toast('この写真は読めませんでした。スクリーンショットにしてから選ぶと読めることがあります'); render(); };
   im.src = url;
 }
 // ---------- トラッキング（グループで位置を見せ合う） ----------
@@ -738,7 +746,7 @@ function vSheet() {
   if (s.k === 'trap') {
     const t = S.traps.find((x) => x.id === s.t), ll = [t.lat, t.lon];
     return hd(esc(t.name)) + '<div class="kv"><span>わなの種類</span><span>' + esc(typeOf(t.type).label) + '</span><span>状態</span><span>' + (t.gone ? '地図から外した' : stateWord[trapState(t)]) + '</span><span>わなの設置日</span><span>' + md(t.date) + '</span><span>わなの設置者</span><span>' + esc(t.by) + '</span><span>罠場</span><span>' + esc((areaOf(t.area) || {}).name) + '</span><span>その他</span><span>' + (esc(t.note) || 'なし') + '</span></div>' +
-      '<div class="phs">' + photosOf(t.id).map((p) => { const u = phUrl(p); return '<button class="ph" data-a="photo" data-v="' + p.id + '" aria-label="写真' + (p.note ? '：' + esc(p.note) : '') + '">' + (u ? '<img src="' + u + '" alt="">' : '<span>読み込み中</span>') + (p.note ? '<b>' + esc(p.note) + '</b>' : '') + '</button>'; }).join('') + '<label class="ph add">＋<br>写真<input type="file" id="phin" data-t="' + t.id + '" accept="image/*" style="display:none"></label></div>' +
+      '<div class="phs">' + photosOf(t.id).map((p) => { const u = phUrl(p); return '<button class="ph" data-a="photo" data-v="' + p.id + '" aria-label="写真' + (p.note ? '：' + esc(p.note) : '') + '">' + (u ? '<img src="' + u + '" alt="">' : '<span>読み込み中</span>') + (p.note ? '<b>' + esc(p.note) + '</b>' : '') + '</button>'; }).join('') + '<label class="ph add">＋<br>写真<input type="file" id="phin" data-t="' + t.id + '" accept="image/*" multiple style="display:none"></label></div>' +
       '<div class="g2"><a class="btn p" href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで案内</a><button class="btn" data-a="' + (ui.tab === 'map' ? 'tocheck' : 'tomap') + '" data-t="' + t.id + '">' + (ui.tab === 'map' ? '見回りを入力' : '地図で場所を見る') + '</button></div><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl(ll) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a>' + fromHere(ll) + '<button class="btn s" data-a="hist" data-t="' + t.id + '">見回りの履歴を見る（' + Object.keys(S.checks[t.id] || {}).length + '日分）</button>' +
       fold('edit', 'この罠を編集', trapShapeRow(t.shape || typeOf(t.type).shape || 'c', 'tshape', t.id) + '<p class="note" style="margin:0">グループ（罠場）を変える：地図の位置はそのまま</p><div class="row"><select class="inp" id="mvarea" aria-label="グループ（罠場）を変える">' + liveAreas().map((a) => '<option value="' + a.id + '"' + (!s.ren && a.id === t.area ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '<option value="__ren"' + (s.ren ? ' selected' : '') + '>✎ 名前を変更（' + esc((areaOf(t.area) || {}).name) + '）</option></select><button class="btn s" id="mvbtn" style="height:44px' + (s.ren ? ';display:none' : '') + '" data-a="mvtrap" data-t="' + t.id + '">グループを変更</button></div><div class="row" id="renrow"' + (s.ren ? '' : ' style="display:none"') + '><input class="inp" id="renarea" maxlength="10" value="' + esc((areaOf(t.area) || {}).name) + '" aria-label="グループの新しい名前"><button class="btn p s" style="height:44px" data-a="arename2" data-t="' + t.id + '">名前を変更</button></div>' + (t.gone ? '' : '<button class="btn s" data-a="markmove" data-v="' + t.id + '">地図上の位置を動かす</button>') + llRow(ll), '形・グループ・位置・座標') +
       fold('del', '外す・削除', (t.gone ? '<p class="note" style="margin:0">' + md(t.gone) + ' に地図から外しました。以降の見回りは自動で「見回り不要」になります。</p><button class="btn s" data-a="ungone" data-t="' + t.id + '">地図に戻す</button>' : (s.cg ? '<div class="row wrap"><button class="btn s warn go" data-a="gone" data-t="' + t.id + '">本当に外す</button><button class="btn s" data-a="gone0">やめる</button></div>' : '<button class="btn s warn" data-a="gone1">この罠を地図から外す（以降は見回り不要）</button>')) + (canDelTrap(t) ? (ui.delq === 'trap:' + t.id ? '<div class="row wrap"><button class="btn s warn go" data-a="trapdel" data-t="' + t.id + '">本当に削除する（記録も消える）</button><button class="btn s" data-a="delx0">やめる</button></div>' : '<button class="btn s warn" data-a="trapdel" data-t="' + t.id + '">この罠を削除（記録ごと消す）</button>') : '<p class="note" style="margin:0">この罠の削除は、置いた人（' + esc(t.by || '不明') + '）か、代表・副代表ができます。</p>'));
@@ -1309,7 +1317,7 @@ document.addEventListener('input', hintGo);
 document.addEventListener('change', (e) => {
   const t = e.target; hintGo();
   if (t.dataset.c === 'role') { const m = member(t.dataset.n); if (!m || !isLead() || m.role === '代表' || m.role === ADMIN || t.value === '代表' || t.value === ADMIN) return; m.role = t.value; log(m.name + ' の役職を「' + (t.value || 'なし') + '」に変更'); save(); render(); }
-  if (t.id === 'phin' && t.files && t.files[0]) phIn(t.files[0], t.dataset.t);
+  if (t.id === 'phin' && t.files && t.files[0]) phInMany(t.files, t.dataset.t);
   if (t.id === 'mvarea') { const on = t.value === '__ren', r = document.getElementById('renrow'), bt = document.getElementById('mvbtn'); if (ui.sheet) ui.sheet.ren = on; if (r) r.style.display = on ? '' : 'none'; if (bt) bt.style.display = on ? 'none' : ''; if (on) { const i = document.getElementById('renarea'); i.focus(); i.select(); } }
   if (t.id === 'tarea') { const r = document.getElementById('tareanewrow'), on = t.value === '__new'; if (ui.sheet) ui.sheet.newa = on; if (r) { r.style.display = on ? '' : 'none'; if (on) document.getElementById('tareanew').focus(); } }
   if (t.dataset.c === 'gname') { const g = getAssign(ui.adate).groups.find((x) => x.id === t.dataset.g); if (g) { g.name = t.value.trim(); save(); } return; }
