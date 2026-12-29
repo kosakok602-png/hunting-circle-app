@@ -236,7 +236,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-120';
+const VER = '12/30-121';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -942,7 +942,7 @@ function vSheet() {
       '<p class="note" style="margin:0">Googleマップでは、場所を長押し →「共有」→「コピー」でリンクを取れます。住所の検索には国土地理院の検索を使います。</p>';
   }
   if (s.k === 'newmark') {
-    return hd(esc(markDef(s.kind).label) + 'を置く') + '<div class="row"><input class="inp" id="mnote" maxlength="20" placeholder="ひとこと（例：分岐を左、2台まで）" aria-label="ひとこと"></div><div class="row" style="justify-content:space-between"><span style="font-size:14px">色</span>' + swatches(ui.mcol, 'mcol') + '</div><p class="note"><b style="color:#B3261E">⚠ 実名は書かない</b></p><button class="btn p" data-a="savemark">この場所に置く</button>';
+    return hd(esc(markDef(s.kind).label) + 'を置く') + '<div class="row"><input class="inp" id="mnote" maxlength="20" placeholder="ひとこと（例：分岐を左、2台まで）" aria-label="ひとこと"></div>' + (liveAreas().length ? (() => { const near = /駐車/.test(markDef(s.kind).label) ? nearArea(s.lat, s.lon) : ''; return '<div class="row" style="justify-content:space-between"><b style="font-size:14px">罠場とひも付ける</b><select class="inp" style="flex:none;width:190px;height:44px" id="marea" aria-label="ひも付ける罠場"><option value="">なし</option>' + liveAreas().map((a) => '<option value="' + a.id + '"' + (near === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div>' + (near ? '<p class="note" style="margin:0">いちばん近い罠場を選んであります。違う場合は選び直してください。</p>' : ''); })() : '') + '<div class="row" style="justify-content:space-between"><span style="font-size:14px">色</span>' + swatches(ui.mcol, 'mcol') + '</div><p class="note"><b style="color:#B3261E">⚠ 実名は書かない</b></p><button class="btn p" data-a="savemark">この場所に置く</button>';
   }
   if (s.k === 'mark') {
     const m = S.marks.find((x) => x.id === s.m);
@@ -1114,7 +1114,7 @@ const act = {
   howhere() { if (here) return ui.place === 'trap' ? act.placehere() : ui.place.move ? act.movehere() : act.markhere(); ui.sheet = null; startHere(); toast('現在地が出たら、上の「現在地に置く」を押してください'); },
   howfind() { ui.sheet = { k: 'find', pl: ui.sheet.pl, res: [] }; },
   addmarkdef() { const n = val('newmarkdef'); if (!n) return; S.markDefs.push({ id: uid(), label: n, ch: n.slice(0, 1) }); log('地図記号「' + n + '」を追加'); },
-  savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), color: ui.mcol || '', by: S.me }); ui.mcol = ''; log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
+  savemark() { const k = ui.sheet; S.marks.push({ id: uid(), kind: k.kind, lat: k.lat, lon: k.lon, note: val('mnote'), color: ui.mcol || '', by: S.me }); if (val('marea')) S.marks[S.marks.length - 1].area = val('marea'); ui.mcol = ''; log(markDef(k.kind).label + 'の記号を追加'); ui.sheet = null; },
   delmark(el) { S.marks = S.marks.filter((m) => m.id !== el.dataset.v); log('地図記号を消した'); ui.sheet = null; },
   routestart() { ui.rkind = ''; ui.place = 'route'; ui.rpts = []; ui.rstk = []; ui.free = true; ui.sheet = null; toast('指でなぞると線が引けます。地図を動かすときは「地図を動かす」を押すか、2本指で操作します'); },
   routeundo() { if (ui.rstk.length) ui.rpts.length = ui.rstk.pop(); else ui.rpts.pop(); },
