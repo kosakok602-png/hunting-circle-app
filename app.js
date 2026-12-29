@@ -187,7 +187,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-80';
+const VER = '12/29-81';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -687,7 +687,7 @@ function vSheet() {
       (show.length ? '<div style="display:flex;flex-direction:column;flex:none">' + show.map((d) => { const r = c[d], op = optOf(r.o) || { label: r.o, color: '#666' }; return '<div class="row" style="min-height:40px;border-bottom:1px solid #EEE;font-size:15px;gap:8px"><span style="width:86px;flex:none">' + md(d) + '（' + wd(d) + '）</span><span style="background:' + op.color + ';color:#fff;border-radius:6px;padding:2px 8px;font-weight:700;font-size:13px;flex:none">' + esc(op.label) + '</span><span style="flex:1;color:#666;font-size:13px">' + esc(r.by || '') + ((r.with || []).length ? ' ＋' + esc(r.with.join('、')) : '') + '</span></div>'; }).join('') + '</div>' : '<p class="sub" style="margin:0">' + (ds.length ? '変化のあった日はありません。' : 'まだ記録がありません。') + '</p>') +
       '<button class="btn s" data-a="phback" data-v="' + t.id + '">‹ 罠の画面へ</button>';
   }
-  if (s.k === 'drop') return hd('この場所に置く') + '<button class="btn p" data-a="dropgo" data-v="">罠を設置する</button><b style="font-size:14px">目印などを置く</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="dropgo" data-v="' + esc(d.id) + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '</div><p class="note" style="margin:0">長押しした場所（赤い印）に置きます。</p>';
+  if (s.k === 'drop') return hd('長押しした場所') + '<button class="btn p" data-a="dropgo" data-v="">罠を設置する</button><b style="font-size:14px">目印などを置く</b><div class="row wrap">' + S.markDefs.map((d) => '<button class="btn s" data-a="dropgo" data-v="' + esc(d.id) + '">' + esc(d.ch) + ' ' + esc(d.label) + '</button>').join('') + '</div><b style="font-size:14px">この場所を他のアプリで開く</b><div class="g2"><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + gmap([s.lat, s.lon]) + '" target="_blank" rel="noopener">Googleマップで道案内</a><a class="btn s" style="text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl([s.lat, s.lon]) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a></div>' + fromHere([s.lat, s.lon]) + llRow([s.lat, s.lon]) + '<p class="note" style="margin:0">長押しした場所（赤い印）が対象です。</p>';
   if (s.k === 'trk') return trkSheet(hd);
   if (s.k === 'photo') {
     const p = (S.photos || []).find((x) => x.id === s.p); if (!p) return hd('写真') + '<p class="sub">この写真は消されました。</p>';
