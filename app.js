@@ -225,7 +225,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-111';
+const VER = '12/30-112';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -569,12 +569,15 @@ const DIR16 = ['北', '北北東', '北東', '東北東', '東', '東南東', '�
 // 地図の左下：縮尺、今の場所の高さ・座標・速さ・向き、使っている機能
 function hudHtml() {
   if (!map) return '';
-  const c = map.getCenter(), z = map.getZoom(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / Math.pow(2, z), nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.filter((x) => x / mpp <= 110).pop() || 5;
+  const c = map.getCenter(), z = map.getZoom(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / Math.pow(2, z), nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.filter((x) => x / mpp <= (HEAD != null ? 80 : 110)).pop() || 5;
   const on = [ui.hunt ? 'ハンターマップ' : '', TRK.on ? 'トラッキング中' : '', drvCur() ? '巻狩り：' + esc(drvCur().name) : ''].filter(Boolean), dir = (d) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(d / 45) % 8];
-  return '<div class="sc"><i style="width:' + Math.round(m / mpp) + 'px"></i><b>' + (m >= 1000 ? m / 1000 + ' km' : m + ' m') + '</b><span>拡大 ' + z + '</span></div>' +
-    (HEAD != null ? '<div class="cp"><svg viewBox="0 0 24 24" style="transform:rotate(' + -HEAD + 'deg)"><circle cx="12" cy="12" r="11" fill="none" stroke="currentColor" stroke-width="1"/><path d="M12 2l3.2 10h-6.4z" fill="#E0483A"/><path d="M12 22l3.2-10h-6.4z" fill="currentColor" opacity=".55"/></svg><span>方位 <b>' + DIR16[Math.round(HEAD / 22.5) % 16] + ' ' + HEAD + '°</b></span></div>' : typeof window.DeviceOrientationEvent !== 'undefined' ? '<button class="hb" data-a="headon">🧭 方位を出す</button>' : '') +
-    (here ? '<div>' + (here.alt != null ? '高さ <b>' + Math.round(here.alt) + 'm</b> ・ ' : '') + '誤差 ±' + Math.round(here.acc) + 'm</div><div>北緯 ' + here.lat.toFixed(5) + '　東経 ' + here.lon.toFixed(5) + '</div>' + (here.spd != null && here.spd >= 0 ? '<div>速さ <b>' + (here.spd * 3.6).toFixed(1) + ' km/h</b>' + (here.hdg != null && here.spd > 0.5 ? ' ・ ' + dir(here.hdg) + 'へ' : '') + '</div>' : '') : '') +
+  const sc = '<div class="sc"><i style="width:' + Math.round(m / mpp) + 'px"></i><b>' + (m >= 1000 ? m / 1000 + ' km' : m + ' m') + '</b><span>拡大 ' + z + '</span></div>';
+  const info = (here ? '<div>' + (here.alt != null ? '高さ <b>' + Math.round(here.alt) + 'm</b> ・ ' : '') + '誤差 ±' + Math.round(here.acc) + 'm</div><div>北緯 ' + here.lat.toFixed(5) + (HEAD != null ? '</div><div>' : '　') + '東経 ' + here.lon.toFixed(5) + '</div>' + (here.spd != null && here.spd >= 0 ? '<div>速さ <b>' + (here.spd * 3.6).toFixed(1) + ' km/h</b>' + (here.hdg != null && here.spd > 0.5 ? ' ・ ' + dir(here.hdg) + 'へ' : '') + '</div>' : '') : '') +
     (on.length ? '<div class="on">' + on.join(' ・ ') + '</div>' : '');
+  if (HEAD == null) return sc + (typeof window.DeviceOrientationEvent !== 'undefined' ? '<button class="hb" data-a="headon">🧭 方位を出す</button>' : '') + info;
+  // 方位磁石：文字盤が回り、上の▼がスマホの向いている方角を指す
+  const dial = '<svg viewBox="-50 -50 100 100"><g style="transform:rotate(' + -HEAD + 'deg)"><circle r="46" fill="rgba(255,255,255,.08)" stroke="#fff" stroke-width="2"/>' + [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((a) => '<line x1="0" y1="-46" x2="0" y2="' + (a % 90 ? -40 : -36) + '" stroke="#fff" stroke-width="' + (a % 90 ? 1.5 : 2.5) + '" transform="rotate(' + a + ')"/>').join('') + '<path d="M0 -30l8 30h-16z" fill="#E0483A"/><path d="M0 30l8 -30h-16z" fill="#fff" opacity=".75"/><text y="-17" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" style="paint-order:stroke" stroke="#E0483A" stroke-width="3">N</text></g><path d="M0 -50l7 -0h-14z" fill="#7DC470"/><path d="M-7 -50h14l-7 11z" fill="#7DC470"/></svg>';
+  return '<div class="cpb"><div class="dial">' + dial + '<b>' + DIR16[Math.round(HEAD / 22.5) % 16] + ' ' + HEAD + '°</b></div><div>' + sc + info + '</div></div>';
 }
 function hudUp() { const e = document.getElementById('hud'); if (e) e.innerHTML = hudHtml(); }
 function vMap() {
