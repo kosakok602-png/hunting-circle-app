@@ -132,6 +132,7 @@ const FB_DONE = [
   '罠を追加で、くくりや箱罠以外に駐車場も追加できるように',
   'マップ上にある、ボタンを消すボタンを作って',
   '各猟期に関して、名前をつけれるようにして。また、複数の猟期を切り替えられるようにして',
+  'ダブルタップの判定が緩すぎてすぐにズームイン、アウトされてしまうから直して',
   'スプレッドシートから読み込むとき、リンクを貼り付けて読み取るを押してもできるようにしてほしい。',
 ].map((t) => t.replace(/\s/g, ''));
 // 記号の形を選ぶ行（◯・□・▽ピン）。ピンは、とがった先が正確な場所を指す
@@ -224,7 +225,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-108';
+const VER = '12/30-109';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -620,10 +621,13 @@ let draft = null, map = null, layer = null, hereLayer = null, here = null, watch
 function initMap() {
   if (map || !window.L) return;
   map = L.map('mapbox', { zoomControl: false, maxZoom: 20, minZoom: 9 });
-  { const el = map.getContainer(); let tEnd = 0, tx = 0, ty = 0, zm = null;
-    el.addEventListener('touchstart', (e) => { if (e.touches.length !== 1 || ui.place) { zm = null; return; } const t = e.touches[0]; if (Date.now() - tEnd < 320 && Math.abs(t.clientX - tx) < 40 && Math.abs(t.clientY - ty) < 40) { zm = { y: t.clientY, z: map.getZoom(), moved: false }; map.dragging.disable(); } tx = t.clientX; ty = t.clientY; }, { passive: true });
-    el.addEventListener('touchmove', (e) => { if (!zm || e.touches.length !== 1) return; const dy = e.touches[0].clientY - zm.y; if (Math.abs(dy) > 12) zm.moved = true; if (!zm.moved) return; e.preventDefault(); const z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), zm.z + Math.round(dy / 70))); if (z !== map.getZoom()) map.setZoom(z, { animate: false }); }, { passive: false });
-    const end = () => { tEnd = Date.now(); if (zm) { map.dragging.enable(); if (zm.moved) { tEnd = 0; map.doubleClickZoom.disable(); setTimeout(() => map.doubleClickZoom.enable(), 450); } zm = null; } };
+  { // 1本指の拡大縮小：軽く1回たたき、すぐ2回目を押したまま上下に動かす。
+    // 1回目が「短く、動かさないタップ」のときだけ始める（地図を続けて動かしただけでは始めない）
+    const el = map.getContainer(); let tEnd = 0, tx = 0, ty = 0, t0 = 0, mv = 0, zm = null;
+    el.addEventListener('touchstart', (e) => { if (map.doubleClickZoom.enabled()) map.doubleClickZoom.disable();   // 指で使うときは、地図の部品まかせの2回たたき判定（緩い）を切り、下の判定だけにする
+      if (e.touches.length !== 1 || ui.place) { zm = null; tEnd = 0; return; } const t = e.touches[0]; if (Date.now() - tEnd < 260 && Math.abs(t.clientX - tx) < 24 && Math.abs(t.clientY - ty) < 24) { zm = { y: t.clientY, z: map.getZoom(), moved: false }; map.dragging.disable(); } tx = t.clientX; ty = t.clientY; t0 = Date.now(); mv = 0; }, { passive: true });
+    el.addEventListener('touchmove', (e) => { if (e.touches.length !== 1) { zm = null; mv = 99; return; } const t = e.touches[0]; mv = Math.max(mv, Math.abs(t.clientX - tx), Math.abs(t.clientY - ty)); if (!zm) return; const dy = t.clientY - zm.y; if (Math.abs(dy) > 28) zm.moved = true; if (!zm.moved) return; e.preventDefault(); const z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), zm.z + Math.round((dy - Math.sign(dy) * 28) / 90))); if (z !== map.getZoom()) map.setZoom(z, { animate: false }); }, { passive: false });
+    const end = () => { const tap = Date.now() - t0 < 220 && mv < 10; if (zm) { map.dragging.enable(); if (!zm.moved && tap) map.zoomIn(); zm = null; tEnd = 0; return; } tEnd = tap ? Date.now() : 0; };
     el.addEventListener('touchend', end, { passive: true }); el.addEventListener('touchcancel', end, { passive: true }); }
   setBase();
   map.attributionControl.setPrefix(false);

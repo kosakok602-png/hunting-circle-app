@@ -188,3 +188,23 @@ nav button.on{color:#7DC470;border-top-color:#7DC470}
 .hud .cp{display:flex;align-items:center;gap:6px}.hud .cp svg{width:22px;height:22px;flex:none}
 .herecone{position:absolute;left:0;top:0;width:100px;height:100px;margin:-50px 0 0 -50px;transform-origin:50% 50%;pointer-events:none}
 .hud .hb{pointer-events:auto;background:#3F7D3A;color:#fff;border:0;border-radius:10px;height:34px;padding:0 12px;font-size:13px;font-weight:700;margin:2px 0}
+
+/* パソコンなどの広い画面：左にメニュー、地図は画面いっぱい、操作の画面は左の枠に出す */
+@media (min-width:900px){
+  #app{max-width:none}
+  nav{left:0;top:0;bottom:0;right:auto;width:88px;height:auto;display:flex;flex-direction:column;justify-content:flex-start;gap:4px;padding-top:12px;border-top:0}
+  nav button{height:64px;flex:none;border-top:0;border-left:3px solid transparent;font-size:12px}
+  nav button.on{border-top-color:transparent;border-left-color:#7DC470}
+  #view,#mapbox{left:88px;bottom:0}
+  #mapui{left:88px}
+  #view:not(.map){background:#F4F4F2}
+  .pad{max-width:1100px;margin:0 auto;padding:28px 32px 80px;background:#fff;min-height:100%}
+  .sheet{left:104px;right:auto;top:16px;bottom:auto;width:420px;max-height:calc(100% - 32px);box-shadow:0 4px 18px rgba(0,0,0,.25)}
+  #view.map~#sheetbox .sheet,.sheet{left:104px}
+  .mt{left:16px;max-width:calc(100% - 120px)}
+  .hud{left:104px;bottom:20px;font-size:13px}
+  #syncbar{left:104px;bottom:auto;top:8px}
+  .toast{left:50%;right:auto;transform:translateX(-50%);width:440px;max-width:calc(100% - 140px);bottom:24px}
+  .rb{cursor:pointer}
+  .sx{max-width:100%}
+}
