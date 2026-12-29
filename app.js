@@ -214,7 +214,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-98';
+const VER = '12/29-99';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -828,7 +828,7 @@ function vSheet() {
   if (s.k === 'imp') {
     const ars = liveAreas(), own = s.pts.filter((p) => p.area).length, tr = s.pts.filter((p) => p.kd === '罠').length;
     return hd('ファイルから取り込む') + '<p class="sub" style="margin-top:0">地点 <b style="color:#1A1A1A">' + s.pts.length + '件</b>' + (s.routes.length ? '・道筋 ' + s.routes.length + '件' : '') + 'が見つかりました' + (s.skip ? '（すでにある ' + s.skip + '件は除きました）' : '') + '。<br>' + esc(s.pts.slice(0, 4).map((p) => p.note || '名前なし').join('、')) + (s.pts.length > 4 ? ' ほか' : '') + '</p>' +
-      '<div style="border:1px solid #1A1A1A;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;flex:none"><b>罠として入れる</b>' + (own ? '<p class="note" style="margin:0">ファイルに罠場の名前がある地点（' + own + '件）は、その罠場に入ります。</p>' : '') + (s.pts.some((p) => p.kd === '目印') ? '<p class="note" style="margin:0">ファイルで「目印」となっている地点（' + s.pts.filter((p) => p.kd === '目印').length + '件）は、目印のまま入ります。</p>' : '') + '<select style="flex:none" class="inp" id="imparea" aria-label="入れる罠場"><option value="">罠場を選ぶ' + (own === s.pts.length ? '（選ばなくてもよい）' : '') + '</option>' + ars.map((a) => '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('') + '</select><input style="flex:none" class="inp" id="impareanew" maxlength="12" placeholder="または、新しい罠場の名前" aria-label="新しい罠場の名前"><select style="flex:none" class="inp" id="imptype" aria-label="罠の種類">' + typesU().map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select><button class="btn' + (tr ? ' p' : '') + '" data-a="impgo" data-v="trap">' + (s.pts.length - s.pts.filter((p) => p.kd === '目印').length) + '件を罠として入れる</button><p class="note" style="margin:0">罠の名前は「罠場-番号」で自動に付きます。ファイルの名前はメモに入ります。</p></div>' +
+      '<div style="border:1px solid #1A1A1A;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;flex:none"><b>罠として入れる</b>' + (own ? '<p class="note" style="margin:0">ファイルに罠場の名前がある地点（' + own + '件）は、その罠場に入ります。</p>' : '') + (s.pts.some((p) => p.kd === '目印') ? '<p class="note" style="margin:0">ファイルで「目印」となっている地点（' + s.pts.filter((p) => p.kd === '目印').length + '件）は、目印のまま入ります。</p>' : '') + '<select style="flex:none" class="inp" id="imparea" aria-label="入れる罠場"><option value="__auto">場所が近いものどうしで、自動で罠場に分ける</option><option value="">罠場を選ぶ' + (own === s.pts.length ? '（選ばなくてもよい）' : '') + '</option>' + ars.map((a) => '<option value="' + a.id + '">' + esc(a.name) + '</option>').join('') + '</select><input style="flex:none" class="inp" id="impareanew" maxlength="12" placeholder="または、新しい罠場の名前" aria-label="新しい罠場の名前"><select style="flex:none" class="inp" id="imptype" aria-label="罠の種類">' + typesU().map((t) => '<option value="' + t.id + '">' + esc(t.label) + '</option>').join('') + '</select>' + (['代表', '副代表', ADMIN].includes(myRole()) && S.traps.length ? '<label style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#A32A1E;border:2px solid #A32A1E;border-radius:10px;padding:8px 10px"><input type="checkbox" id="imprep" data-c="imprep"' + (s.rep ? ' checked' : '') + ' style="width:22px;height:22px;flex:none">今の罠 ' + S.traps.length + '基をすべて消して、このファイルの罠（' + (s.all || []).filter((p) => p.kd !== '目印').length + '件）に置き換える</label><p class="note" style="margin:0">消した罠は30日間、「設定 → 罠・地図 → 削除した罠を戻す」から戻せます。目印は消えません。</p>' : '') + '<button class="btn' + (tr ? ' p' : '') + '" data-a="impgo" data-v="trap">罠として入れる</button><p class="note" style="margin:0">罠の名前は「罠場-番号」で自動に付きます。ファイルの名前はメモに入ります。</p></div>' +
       '<div style="border:1px solid #1A1A1A;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;margin-top:10px;flex:none"><b>目印として入れる</b><select style="flex:none" class="inp" id="impkind" aria-label="目印の種類">' + S.markDefs.map((d) => '<option value="' + d.id + '"' + (d.id === 'fork' ? ' selected' : '') + '>' + esc(d.label) + '</option>').join('') + '</select><button class="btn" data-a="impgo" data-v="mark">' + s.pts.length + '件を目印として入れる</button></div>';
   }
   if (s.k === 'jimp') {
@@ -1176,8 +1176,12 @@ const act = {
     const k = ui.sheet, as = el.dataset.v; if (!k || k.k !== 'imp') return;
     const addMark = (p, kind) => S.marks.push({ id: uid(), kind: kind, lat: p.lat, lon: p.lon, note: (p.note || '').slice(0, 20), color: '', by: S.me }); let nt = 0, nm = 0;
     if (as === 'trap') {
-      const an = val('impareanew'), sel = val('imparea'), type = val('imptype');
-      if (!an && !sel && k.pts.some((p) => !p.area && p.kd !== '目印')) return fail('罠場を選ぶか、新しい罠場の名前を入れてください');
+      const an = val('impareanew'), type = val('imptype'), repl = !!k.rep && ['代表', '副代表', ADMIN].includes(myRole()); let sel = val('imparea'); const auto = sel === '__auto' && !an; if (auto) sel = '';
+      if (repl) { k.pts = k.all || k.pts; k.skip = 0; }
+      if (!auto && !an && !sel && k.pts.some((p) => !p.area && p.kd !== '目印')) return fail('罠場を選ぶか、新しい罠場の名前を入れてください');
+      if (repl) { const n0 = S.traps.length; dropTraps(S.traps.map((t) => t.id)); log('罠 ' + n0 + ' 基を、ファイルの内容に置き換えるため削除'); }
+      // 自動：近いもの（およそ600m以内）を同じ罠場にまとめ、名前は最初の罠の名前から付ける
+      if (auto) { const cl = []; k.pts.filter((p) => p.kd !== '目印' && !p.area).forEach((p) => { let c = cl.find((x) => Math.abs(x.lat - p.lat) < 0.0055 && Math.abs(x.lon - p.lon) < 0.0066); if (!c) { let nm = (p.note || '罠場').split('：')[0].replace(/[\s　]*[0-9０-９]+$/, '').slice(0, 10) || '罠場', i = 2; const base = nm; while (cl.some((x) => x.name === nm)) nm = base.slice(0, 8) + i++; c = { lat: p.lat, lon: p.lon, name: nm }; cl.push(c); } p.area = c.name; }); }
       const areaFor = (nm, p) => { const ex = liveAreas().find((a) => norm(a.name) === norm(nm)); if (ex) return ex.id; const id = uid(); S.areas.push({ id: id, name: nm, lat: p.lat, lon: p.lon }); log('罠場「' + nm + '」を追加'); return id; };
       k.pts.forEach((p) => { if (p.kd === '目印') { nm++; return addMark(p, (S.markDefs.find((d) => d.label === p.type) || { id: 'fork' }).id); } nt++; const ar = p.area ? areaFor(p.area, p) : an ? areaFor(an, p) : sel; const id = uid(), ty = (S.types.find((t) => t.label === p.type) || {}).id || type; S.traps.push({ id: id, name: '', type: ty, area: ar, lat: p.lat, lon: p.lon, by: S.me, date: D(0), note: (p.note || '').slice(0, 40) }); (S.checks[id] = {})[D(0)] = { o: 'set', by: S.me, with: [], at: Date.now(), hist: [] }; });
       fixNames();
@@ -1319,7 +1323,9 @@ function pickLoc(r) {
 function gpxParse(txt) {
   const doc = new DOMParser().parseFromString(txt, 'text/xml'), marks = [], routes = [], q = (el, n) => Array.from(el.getElementsByTagName(n)), tx = (el, n) => { const c = q(el, n)[0]; return c ? c.textContent.trim() : ''; };
   const ok = (la, lo) => isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo);
-  q(doc, 'wpt').forEach((w) => { const la = +w.getAttribute('lat'), lo = +w.getAttribute('lon'); if (ok(la, lo)) marks.push({ lat: la, lon: lo, note: tx(w, 'name') }); });
+  q(doc, 'wpt').forEach((w) => { const la = +w.getAttribute('lat'), lo = +w.getAttribute('lon'); if (!ok(la, lo)) return; const m = { lat: la, lon: lo, note: tx(w, 'name') }, cat = tx(w, 'karureco:category') || tx(w, 'category'), tt = tx(w, 'karureco:trapType') || tx(w, 'trapType'), cm = tx(w, 'cmt') || tx(w, 'desc');
+    if (cat) { m.kd = cat === 'trap' ? '罠' : '目印'; if (m.kd === '罠') m.type = (S.types.find((t) => norm(t.label).replace(/わな/g, '罠') === norm(tt).replace(/わな/g, '罠')) || S.types.find((t) => /箱/.test(tt) === /箱/.test(t.label) && tt) || {}).label || ''; else m.type = (S.markDefs.find((d) => m.note.indexOf(d.label) >= 0) || (/駐車/.test(m.note) ? S.markDefs.find((d) => d.id === 'park') : null) || {}).label || ''; }
+    if (cm) m.note = (m.note + '：' + cm); marks.push(m); });
   q(doc, 'trk').concat(q(doc, 'rte')).forEach((t) => { const pts = q(t, 'trkpt').concat(q(t, 'rtept')).map((p) => [+p.getAttribute('lat'), +p.getAttribute('lon')]).filter((p) => ok(p[0], p[1])); if (pts.length > 1) routes.push({ name: tx(t, 'name'), pts: pts }); });
   q(doc, 'Placemark').forEach((p) => {
     const co = (el) => tx(el, 'coordinates').split(/\s+/).map((c) => c.split(',').map(Number)).filter((c) => c.length >= 2 && ok(c[1], c[0])).map((c) => [c[1], c[0]]);
@@ -1373,9 +1379,10 @@ function gpxText(txt) {
   let g; try { g = /^\s*</.test(txt) ? gpxParse(txt) : { marks: csvParse(txt), routes: [] }; } catch (e) { g = { marks: [], routes: [] }; }
   const near = (a, b) => Math.abs(a.lat - b.lat) < 0.00005 && Math.abs(a.lon - b.lon) < 0.00005, thin = (pts) => { const st = Math.ceil(pts.length / 200); return pts.filter((p, i) => i % st === 0 || i === pts.length - 1).map((p) => [+p[0].toFixed(6), +p[1].toFixed(6)]); };
   let skip = 0; const have = S.marks.concat(S.traps.filter((t) => !t.gone && t.lat)), pts = [], routes = [];
-  g.marks.forEach((m) => { m.lat = +m.lat.toFixed(6); m.lon = +m.lon.toFixed(6); if (have.concat(pts).some((x) => near(x, m))) { skip++; return; } pts.push(m); });
+  const all = [];
+  g.marks.forEach((m) => { m.lat = +m.lat.toFixed(6); m.lon = +m.lon.toFixed(6); if (!S.marks.concat(all).some((x) => near(x, m))) all.push(m); if (have.concat(pts).some((x) => near(x, m))) { skip++; return; } pts.push(m); });
   g.routes.forEach((t) => { const pp = thin(t.pts); if (S.routes.some((r) => r.pts.length === pp.length && near({ lat: r.pts[0][0], lon: r.pts[0][1] }, { lat: pp[0][0], lon: pp[0][1] }))) { skip++; return; } routes.push({ name: t.name.slice(0, 20), pts: pp }); });
-  if (pts.length) { ui.tab = 'map'; ui.sheet = { k: 'imp', pts: pts, routes: routes, skip: skip }; ui.toast = ''; render(); return; }   // 地点は、罠か目印かを選んでから入れる
+  if (pts.length || all.length) { ui.tab = 'map'; ui.sheet = { k: 'imp', pts: pts, all: all, routes: routes, skip: skip }; ui.toast = ''; render(); return; }   // 地点は、罠か目印かを選んでから入れる
   ui.sheet = null;
   if (routes.length) { routes.forEach((r) => S.routes.push({ id: uid(), name: r.name, by: S.me, pts: r.pts })); log('ファイルから道筋' + routes.length + '件を取り込み'); toast('取り込みました：道筋 ' + routes.length + '件' + (skip ? '（同じ場所の ' + skip + '件は飛ばしました）' : '')); setTimeout(() => { if (map) fitAll(); }, 300); }
   else toast(skip ? 'すべて取り込み済みでした' : '取り込める地点や道筋が見つかりませんでした');
@@ -1409,6 +1416,7 @@ document.addEventListener('change', (e) => {
   if (t.id === 'tarea') { const r = document.getElementById('tareanewrow'), on = t.value === '__new'; if (ui.sheet) ui.sheet.newa = on; if (r) { r.style.display = on ? '' : 'none'; if (on) document.getElementById('tareanew').focus(); } }
   if (t.dataset.c === 'mkgrp') { const d = S.markDefs.find((x) => x.id === t.dataset.id); if (d) { d.grp = t.value; ui.keep = true; save(); render(); } return; }
   if (t.dataset.c === 'dvwho') { const d = drvCur(), p = d && d.pts.find((x) => x.id === t.dataset.id); if (p) { p.who = t.value; ui.keep = true; save(); render(); } return; }
+  if (t.dataset.c === 'imprep') { if (ui.sheet) ui.sheet.rep = t.checked; return; }
   if (t.dataset.c === 'gname') { const g = getAssign(ui.adate).groups.find((x) => x.id === t.dataset.g); if (g) { g.name = t.value.trim(); save(); } return; }
   if (t.dataset.c === 'gdrv') { const g = getAssign(ui.adate).groups.find((x) => x.id === t.dataset.g); if (g) { g.driver = t.value; save(); render(); } return; }
   if (t.id === 'adate' && t.value) { ui.adate = t.value; ui.sel = null; render(); }
