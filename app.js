@@ -241,7 +241,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-132';
+const VER = '12/30-133';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -676,6 +676,7 @@ function initMap() {
     else if (ui.place === 'route') { if (Date.now() - strokeEnd < 500) return; ui.rstk.push(ui.rpts.length); ui.rpts.push([lat, lon]); }
     else if (ui.place && ui.place.mark) { ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: lat, lon: lon }; ui.place = null; }
     else if (ui.place && ui.place.move) { moveMark(ui.place.move, lat, lon); return; }
+    else if (ui.place && ui.place.drv && ui.place.mv) { const d = drvCur(), q = d && d.pts.find((x) => x.id === ui.place.mv); ui.place = null; if (q) { q.lat = lat; q.lon = lon; log('巻狩りの計画「' + d.name + '」の' + dvName(d, q) + 'の場所を変更'); toast(dvName(d, q) + ' の場所を変えました'); ui.sheet = { k: 'drvpt', p: q.id }; } }
     else if (ui.place && ui.place.drv && ui.place.multi) { const d = drvCur(); if (!d) { ui.place = null; return; } const q = { id: uid(), k: ui.place.drv, lat: lat, lon: lon, by: S.me, note: '' }; if (ui.place.who) { q.who = ui.place.who; ui.place.who = ''; } d.pts.push(q); ui.place.n = (ui.place.n || 0) + 1; log('巻狩りの計画「' + d.name + '」に' + dvP(q.k)[1] + 'を追加'); toast(dvName(d, q) + ' を置きました。続けて置けます'); }
     else if (ui.place && ui.place.drv) { ui.sheet = { k: 'drvpt', nw: ui.place.drv, lat: lat, lon: lon }; if (ui.place.who) ui.sheet.who = ui.place.who; ui.place = null; }
     else if (ui.place) { S.areas.push({ id: uid(), name: ui.place.name, lat: lat, lon: lon }); log('罠場「' + ui.place.name + '」を追加'); ui.place = null; ui.sheet = { k: 'areas' }; }
@@ -725,7 +726,7 @@ function drvSheet(hd, s) {
       (p.k === 'ashi' ? '<div class="row wrap" style="gap:6px">' + ['入り・新しい', '出・新しい', '入り・古い', '出・古い', '行き来が多い'].map((t) => '<button class="btn s' + (note === t ? ' p' : '') + '" data-a="dvq" data-v="' + t + '">' + t + '</button>').join('') + '</div>' : '') +
       (p.k === 'tatsu' ? '<div class="row" style="justify-content:space-between"><span style="font-size:14px">立つ人</span><select class="inp" id="dvwho" style="flex:none;width:190px;height:40px" aria-label="立つ人"><option value="">まだ決めない</option>' + actives().map((m) => '<option' + (m.name === who ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></div>' : '') +
       '<div class="row"><input class="inp" id="dvnote" maxlength="24" value="' + esc(note) + '" placeholder="ひとこと（例：尾根の鞍部、3頭分）" aria-label="ひとこと"></div><p class="note" style="margin:0"><b style="color:#B3261E">⚠ 実名は書かない</b></p>' + (!s.p && p.k === 'tatsu' ? '<button class="btn p" data-a="dvsave" data-next="1">この場所に置いて、続きのタツを置く</button><button class="btn" data-a="dvsave">この場所に置いて終了</button>' : '<button class="btn p" data-a="dvsave">' + (s.p ? '保存' : 'この場所に置く') + '</button>') +
-      (s.p ? '<div class="g2"><a class="btn s" ' + lk + ' href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで道案内</a><a class="btn s" ' + lk + ' href="' + geoUrl(ll) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a></div>' + fromHere(ll) + (ui.delq === 'dvp:' + p.id ? '<div class="row wrap"><button class="btn s warn go" data-a="dvpdel" data-v="' + p.id + '">本当に消す</button><button class="btn s" data-a="delx0">やめる</button></div>' : '<button class="btn s warn" data-a="dvpdel" data-v="' + p.id + '">この地点を消す</button>') : '');
+      (s.p ? '<button class="btn s" data-a="dvmove" data-v="' + p.id + '">場所を変える（地図で決め直す）</button><div class="g2"><a class="btn s" ' + lk + ' href="' + gmap(ll) + '" target="_blank" rel="noopener">Googleマップで道案内</a><a class="btn s" ' + lk + ' href="' + geoUrl(ll) + '" target="_blank" rel="noopener">ジオグラフィカで開く</a></div>' + fromHere(ll) + (ui.delq === 'dvp:' + p.id ? '<div class="row wrap"><button class="btn s warn go" data-a="dvpdel" data-v="' + p.id + '">本当に消す</button><button class="btn s" data-a="delx0">やめる</button></div>' : '<button class="btn s warn" data-a="dvpdel" data-v="' + p.id + '">この地点を消す</button>') : '');
   }
   if (!d) return hd('巻狩りの計画') + '<p class="note" style="margin:0">見切りで見つけた足跡、タツ（待ち場）、囲む範囲、勢子の道を地図に書き込んで、みんなで見られます。</p>' +
     (S.drives.length ? '<b style="font-size:14px">計画を開く</b>' + S.drives.slice().sort((a, b) => (a.date < b.date ? 1 : -1)).map((x) => '<button class="fh solo" data-a="drvopen" data-v="' + x.id + '"><span>' + esc(x.name) + '<small>' + md(x.date) + '（' + wd(x.date) + '） ・ タツ' + x.pts.filter((p) => p.k === 'tatsu').length + ' ・ 足跡' + x.pts.filter((p) => p.k === 'ashi').length + '</small></span><i>›</i></button>').join('') : '') +
@@ -1109,6 +1110,7 @@ const act = {
   drvclose() { drvSet(''); ui.sheet = { k: 'drv' }; },
   drvdel() { const d = drvCur(); if (!d) return; if (ui.delq !== 'drv:' + d.id) { ui.delq = 'drv:' + d.id; return; } ui.delq = null; S.drives = S.drives.filter((x) => x !== d); drvSet(''); ui.sheet = { k: 'drv' }; log('巻狩りの計画「' + d.name + '」を削除'); toast('計画を削除しました'); },
   dvmultidone() { const n = (ui.place && ui.place.n) || 0; ui.place = null; ui.sheet = { k: 'drv', open: 'tatsu' }; toast(n ? 'タツを ' + n + 'か所 置きました。立つ人は、下の一覧で決められます' : 'タツは置きませんでした'); },
+  dvmove(el) { const d = drvCur(), q = d && d.pts.find((x) => x.id === el.dataset.v); if (!q) return; ui.place = { drv: q.k, mv: q.id }; ui.sheet = null; if (map) map.setView([q.lat, q.lon], Math.max(map.getZoom(), ZT), { animate: false }); toast('地図を動かして、新しい場所に＋を合わせてください'); },
   dvput(el) { ui.place = { drv: el.dataset.v, who: el.dataset.v === 'tatsu' ? val('dvnewwho') : '', multi: el.dataset.m === '1' }; ui.sheet = null; ui.toast = ''; if (map && map.getZoom() < ZT) toast('地図を拡大してから、場所を決めてください'); },
   dropdrv(el) { const s = ui.sheet; if (!s || s.k !== 'drop') return; ui.sheet = { k: 'drvpt', nw: el.dataset.v, lat: s.lat, lon: s.lon }; },
   dvrec() { const d = drvCur(); if (!d) return;
