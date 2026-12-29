@@ -214,7 +214,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/29-101';
+const VER = '12/29-102';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -541,12 +541,22 @@ function vSet0() {
     (SOLO ? '<h2>個人用のデータ</h2><p class="sub">入力はこのスマホの中だけに保存され、ほかの人には届きません。機種変更やブラウザのデータ消去で消えるので、地図の「目印など」→「ほかのアプリと連携」でときどき書き出しておくと安心です。</p>' : API ? '<h2>共有</h2><p class="sub">入力はスプレッドシートに保存され、全員に届きます。圏外のあいだはスマホにためて、つながると自動で送ります。' + (SY.out.length ? '未送信 ' + SY.out.length + '件。' : '') + '</p><div class="row wrap"><button class="btn s" data-a="syncnow">今すぐ更新</button><button class="btn s" data-a="relogin">ログアウト</button></div>' : '<h2>試作版のデータ</h2><p class="sub">入力はこのスマホの中だけに保存されています。</p>' + (ui.reset ? '<div class="row"><button class="btn warn go" data-a="reset2">本当に最初の状態に戻す</button><button class="btn" data-a="reset0">やめる</button></div>' : '<button class="btn warn" data-a="reset1">最初の状態に戻す</button>')) + '</div>';
   return h;
 }
+// 地図の左下：縮尺、今の場所の高さ・座標・速さ・向き、使っている機能
+function hudHtml() {
+  if (!map) return '';
+  const c = map.getCenter(), z = map.getZoom(), mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / Math.pow(2, z), nice = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000], m = nice.filter((x) => x / mpp <= 110).pop() || 5;
+  const on = [ui.hunt ? 'ハンターマップ' : '', TRK.on ? 'トラッキング中' : '', drvCur() ? '巻狩り：' + esc(drvCur().name) : ''].filter(Boolean), dir = (d) => ['北', '北東', '東', '南東', '南', '南西', '西', '北西'][Math.round(d / 45) % 8];
+  return '<div class="sc"><i style="width:' + Math.round(m / mpp) + 'px"></i><b>' + (m >= 1000 ? m / 1000 + ' km' : m + ' m') + '</b><span>拡大 ' + z + '</span></div>' +
+    (here ? '<div>' + (here.alt != null ? '高さ <b>' + Math.round(here.alt) + 'm</b> ・ ' : '') + '誤差 ±' + Math.round(here.acc) + 'm</div><div>北緯 ' + here.lat.toFixed(5) + '　東経 ' + here.lon.toFixed(5) + '</div>' + (here.spd != null && here.spd >= 0 ? '<div>速さ <b>' + (here.spd * 3.6).toFixed(1) + ' km/h</b>' + (here.hdg != null && here.spd > 0.5 ? ' ・ ' + dir(here.hdg) + 'へ' : '') + '</div>' : '') : '') +
+    (on.length ? '<div class="on">' + on.join(' ・ ') + '</div>' : '');
+}
+function hudUp() { const e = document.getElementById('hud'); if (e) e.innerHTML = hudHtml(); }
 function vMap() {
   const far = map && map.getZoom() < ZT, pl = ui.place;
   const tip = watchId !== null && !here && !pl ? '現在地を取得中…' : pl === 'trap' ? '地図を動かして＋を合わせる' : pl === 'route' ? (ui.rkind ? dvL(ui.rkind)[1] + '：' : '道筋：') + (ui.free ? '指でなぞって描く' : 'タップで点を足す（' + ui.rpts.length + '点）') : pl && (pl.move || pl.drv) ? '地図を動かして＋を合わせる' : pl && pl.mark ? 'タップで「' + esc(markDef(pl.mark).label) + '」を置く' : pl ? 'タップで罠場の場所を決める' : far ? '全体 ・ 罠場' + liveAreas().length + 'か所' : '罠と記号を表示中';
   return '<div class="mt"><button class="mchip" data-a="fitall">全体</button><button class="mchip" data-a="base" aria-label="地図の種類を切り替える">地図：' + BASES.find((x) => x[0] === baseId())[1] + ' ▾</button><button class="mchip"' + (hideN() ? ' style="background:#1A1A1A;color:#fff"' : '') + ' data-a="filt" aria-label="地図に出す種類をしぼる">表示：' + (hideN() ? 'しぼり中' : 'すべて') + ' ▾</button><span class="mchip">' + tip + '</span>' + (pl === 'trap' && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="placehere">現在地に設置</button>' : '') + (pl && pl.mark && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="markhere">現在地に置く</button>' : '') + (pl && pl.move && here ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="movehere">現在地にする</button>' : '') + (pl === 'trap' || (pl && (pl.mark || pl.move || pl.drv)) ? '<button class="mchip go" style="background:#1A1A1A;color:#fff" data-a="aimok">＋の位置に決定</button><button class="mchip" data-a="findloc">住所・リンクで探す</button>' : '') + (pl === 'route' ? '<button class="mchip" style="background:#1A1A1A;color:#fff" data-a="routedone">完了</button><button class="mchip" data-a="routeundo">' + (ui.free ? '1本戻す' : '1点戻す') + '</button><button class="mchip" data-a="routemode">' + (ui.free ? '地図を動かす' : 'なぞって描く') + '</button>' : '') + (pl ? '<button class="mchip" data-a="placecancel">やめる</button>' : '') + '</div>' +
     (ui.hunt ? '<div class="mleg"><b>ハンターマップ（千葉県・南部）</b><span><i style="background:#F4B6B0"></i>鳥獣保護区</span><span><i style="background:#A9C4E8"></i>銃の禁止区域</span><span><i style="background:#F6E3A8"></i>鉛弾の禁止</span><span style="width:100%;gap:6px;margin-top:2px">濃さ' + [[0.5, '薄い'], [1, 'ふつう'], [1.3, '濃い']].map((o) => '<button class="btn s' + (huntOp() === o[0] ? ' p' : '') + '" style="height:30px;padding:0 10px;font-size:12px" data-a="huntop" data-v="' + o[0] + '">' + o[1] + '</button>').join('') + '</span><span class="n">境界は目安です。正確な範囲は県の位置図で確かめてください。</span></div>' : '') +
-    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here" aria-pressed="' + !!ui.follow + '">' + (here && ui.follow ? '追従中' : '現在地') + '</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb" style="font-size:10.5px" data-a="geo" aria-label="ジオグラフィカを開く">ジオグラ<br>フィカ</button><button class="rb' + (drvCur() ? ' on' : '') + '" data-a="drv" aria-label="巻狩りの計画">巻狩り</button><button class="rb' + (TRK.on || ui.trkShow ? ' on' : '') + '" style="font-size:10.5px" data-a="trk" aria-label="トラッキング">トラッ<br>キング</button><button class="rb' + (ui.hunt ? ' on' : '') + '" data-a="hunt" aria-pressed="' + !!ui.hunt + '">ハンター<br>マップ</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>';
+    '<div class="mr"><button class="rb' + (here ? ' on' : '') + '" data-a="here" aria-pressed="' + !!ui.follow + '">' + (here && ui.follow ? '追従中' : '現在地') + '</button><button class="rb' + (pl === 'trap' ? ' on' : '') + '" data-a="place">罠を<br>設置</button><button class="rb' + (ui.sheet && ui.sheet.k === 'menu' ? ' on' : '') + '" data-a="menu">目印<br>など</button><button class="rb' + (ui.sheet && ui.sheet.k === 'more' ? ' on' : '') + '" data-a="more" aria-label="そのほかの機能">≡<br>ほか</button><button class="rb z" data-a="zin" aria-label="拡大">＋</button><button class="rb z" data-a="zout" aria-label="縮小">－</button></div>' + (ui.sheet || pl ? '' : '<div class="hud" id="hud">' + hudHtml() + '</div>');
 }
 // ---------- 地図（Leaflet＋国土地理院タイル） ----------
 // ハンターマップ：千葉県が公開している鳥獣保護区等位置図（南部地区）を、地図に合わせて切り出したもの
@@ -726,7 +736,7 @@ function startHere(low) {
   watchGo(low);
 }
 function watchGo(low) {
-  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }; drawHere(); trkFix(); if (!first && ui.follow && map && ui.tab === 'map' && !ui.place) map.panTo([here.lat, here.lon]); if (first) { if (map && ui.tab === 'map') map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); ui.toast = ''; render(); } },
+  watchId = navigator.geolocation.watchPosition((p) => { const first = !here; here = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, alt: p.coords.altitude, spd: p.coords.speed, hdg: p.coords.heading }; drawHere(); hudUp(); trkFix(); if (!first && ui.follow && map && ui.tab === 'map' && !ui.place) map.panTo([here.lat, here.lon]); if (first) { if (map && ui.tab === 'map') map.setView([here.lat, here.lon], Math.max(map.getZoom(), 16)); ui.toast = ''; render(); } },
     (e) => {
       navigator.geolocation.clearWatch(watchId); watchId = null;
       if (e.code === 1) ui.sheet = { k: 'lochelp' };
@@ -838,6 +848,8 @@ function vSheet() {
       s.people.map((p, i) => { const hit = ms.find((m) => norm(m.name) === norm(p.name)), n = p.dates.filter(inSeason).length; return '<div class="row" style="flex:none;gap:8px"><span style="flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name) + ' <span style="color:#666;font-size:12px">' + n + '日</span></span><select class="inp" data-c="jmap" id="jm_' + i + '" style="flex:none;width:150px" aria-label="' + esc(p.name) + ' はだれか"><option value="">入れない</option>' + ms.map((m) => '<option' + (m === hit ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></div>'; }).join('') +
       '<button class="btn p" style="flex:none" data-a="jgo">参加表に入れる</button><p class="note" style="margin:0">猟期の中の日だけ入ります（合わせて ' + tot + ' マス）。今ある参加の印は消しません。表の名前は、この画面を閉じると残りません。</p>';
   }
+  if (s.k === 'more') { const row = (a, t, sub, on) => '<button class="fh solo" data-a="' + a + '"><span>' + t + '<small>' + sub + '</small></span><i>' + (on ? '<b style="font-style:normal;font-size:12px;background:#1A1A1A;color:#fff;border-radius:10px;padding:2px 8px">' + on + '</b>' : '›') + '</i></button>';
+    return hd('そのほかの機能') + row('hunt', 'ハンターマップ', '鳥獣保護区などを地図に重ねる（千葉県南部）', ui.hunt ? '表示中' : '') + row('drv', '巻狩りの計画', '見切りの足跡、タツ、囲む範囲を書き込む', drvCur() ? '表示中' : '') + row('trk', 'トラッキング', '歩いた道を記録して、仲間と見る', TRK.on ? '記録中' : '') + row('geo', 'ジオグラフィカ', '今の場所を開く、罠や目印をまとめて渡す', ''); }
   if (s.k === 'geo') { const c = map ? map.getCenter() : { lat: 35.3, lng: 140 }, ll = [+c.lat.toFixed(6), +c.lng.toFixed(6)]; return hd('ジオグラフィカ') + '<a class="btn p" style="flex:none;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="' + geoUrl(ll) + '" target="_blank" rel="noopener">今見ている場所をジオグラフィカで開く</a><p class="note" style="margin:0">地図のまん中の場所が、ジオグラフィカで開きます。罠や目印の1つを開くときは、その記号を押して「ジオグラフィカで開く」を使います。</p><button class="btn s" style="flex:none" data-a="gpxout" data-v="gpx">罠・目印をまとめて渡す（GPXファイル）</button>'; }
   if (s.k === 'info') return hd(esc(s.t)) + '<p style="white-space:pre-line;font-size:15px;line-height:1.7;margin:0">' + esc(s.b) + '</p>';
   if (s.k === 'text') return hd('要望（長押しでコピー）') + '<textarea class="inp" style="height:200px;padding:10px" readonly>' + esc(s.t) + '</textarea>';
@@ -1004,6 +1016,7 @@ const act = {
   hunt() { ui.hunt = !ui.hunt; ui.toast = ''; if (ui.hunt && map && !map.getBounds().intersects([[34.83, 139.74], [35.51, 140.45]])) toast('ハンターマップは千葉県の南部だけ入っています'); },
   setg(el) { ui.setg = ui.setg === el.dataset.v || (ui.setg === undefined && el.dataset.v === 'acct') ? '' : el.dataset.v; },
   savelinks() { const a = val('lksheet'), b = val('lkdoc'), ok = (u) => !u || /^https:\/\/(docs|drive)\.google\.com\//.test(u); if (!ok(a) || !ok(b)) return fail('https://docs.google.com/ で始まるURLを入れてください'); S.links = { sheet: a, doc: b }; log('スプレッドシート・ドキュメントのリンクを変更'); toast('リンクを保存しました'); },
+  more() { ui.toast = ''; ui.place = null; ui.sheet = ui.sheet && ui.sheet.k === 'more' ? null : { k: 'more' }; },
   geo() { ui.toast = ''; ui.sheet = ui.sheet && ui.sheet.k === 'geo' ? null : { k: 'geo' }; },
   fold(el) { const s = ui.sheet; if (!s) return; s.open = s.open === el.dataset.v ? null : el.dataset.v; ui.del = null; ui.delq = null; ui.keep = true; },
   mshape(el) { const m = S.marks.find((x) => x.id === el.dataset.id); if (!m) return; m.shape = el.dataset.v; ui.keep = true; log('目印の記号の形を変更'); },
