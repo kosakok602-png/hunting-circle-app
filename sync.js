@@ -12,7 +12,7 @@ const api = (q) => fetch(API, { method: 'POST', body: JSON.stringify(q) }).then(
 const ARR = ['members', 'areas', 'traps', 'marks', 'routes', 'photos', 'tgroups', 'trash', 'drives'], CFG = ['season', 'roles', 'leadRoles', 'opts', 'attrDefs', 'types', 'markDefs', 'fbOpen', 'links', 'seasons', 'approve'];
 
 function flat(s) {
-  const o = {}, put = (k, v) => { o[k] = JSON.stringify(v); };
+  const o = {}, put = (k, v) => { if (v !== undefined) o[k] = JSON.stringify(v); };   // 中身のない項目は送らない
   CFG.forEach((k) => put('cfg/' + k, s[k]));
   ARR.forEach((a) => (s[a] || []).forEach((x) => put(a + '/' + (a === 'members' ? x.name : x.id), x)));
   Object.keys(s.checks).forEach((t) => Object.keys(s.checks[t]).forEach((d) => put('checks/' + t + '/' + d, s.checks[t][d])));
@@ -25,7 +25,7 @@ function flat(s) {
 function unflat(b, old) {
   const s = { me: old.me, log: old.log || [], checks: {}, join: {}, assign: {}, lists: [], archive: [] }, P = {}, items = [];
   ARR.forEach((a) => { s[a] = []; });
-  Object.keys(b).forEach((k) => { P[k] = JSON.parse(b[k]); });
+  Object.keys(b).forEach((k) => { if (b[k] === undefined || b[k] === null || b[k] === '') return; try { P[k] = JSON.parse(b[k]); } catch (e) { /* 読めない1件は飛ばす。全体は止めない */ } });
   CFG.forEach((k) => { s[k] = P['cfg/' + k] !== undefined ? P['cfg/' + k] : old[k]; });
   Object.keys(P).sort().forEach((k) => {
     const v = P[k], p = k.split('/'), r = p.slice(2).join('/');
@@ -49,13 +49,18 @@ function unflat(b, old) {
 // 画面の中身と、前回までに送った内容を比べ、変わった所を「未送信」にためる
 function syncDiff() {
   if (!API || !SY.pulled) return;
-  const cur = flat(S), t = Date.now();
+  const cur = flat(S), t = Date.now(); let heal = false;
   new Set(Object.keys(cur).concat(Object.keys(SY.base))).forEach((k) => {
     if (cur[k] === SY.base[k]) return;
-    SY.out = SY.out.filter((o) => o.k !== k); SY.out.push({ k: k, v: cur[k] === undefined ? null : cur[k], t: t });
+    // メンバーは、「外す」「断る」を押した時だけ消す。端末の中の記録が古かったり欠けていたりしても、ほかの人を消さない
+    if (k.indexOf('members/') === 0 && cur[k] === undefined && !(SY.rm || []).includes(k.slice(8))) { heal = true; return; }   // 送らない。手元の控えからも外しておき、受け取り直した時に画面へ戻す
+    SY.out = SY.out.filter((o) => o.k !== k); const op = { k: k, v: cur[k] === undefined ? null : cur[k], t: t }; if (k.indexOf('members/') === 0 && cur[k] === undefined) op.x = 1; SY.out.push(op);
   });
+  SY.rm = [];
+  if (heal) SY.rev = 0;   // 欠けていた人を、次の送受信で全部受け取り直す
   SY.base = cur; sySave();
 }
+function syRm(n) { (SY.rm = SY.rm || []).push(n); }
 let syBusy = false, syTimer = null, syErr = '', syFail = 0;
 function syncSoon(ms) { clearTimeout(syTimer); syTimer = setTimeout(syncNow, ms === undefined ? 1200 : ms); }
 function syncAfterSave() { if (!API || !SY.token) return; syncDiff(); syncUI(); if (SY.out.length) syncSoon(); }

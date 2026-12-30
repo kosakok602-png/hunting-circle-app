@@ -251,7 +251,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-137';
+const VER = '12/30-138';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -1208,7 +1208,7 @@ const act = {
   setme() { if (API) return syncRegister(); const n = val('nick'), mail = val('mail'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return fail('メールアドレスを正しく入れてください'); if (!n) return fail('ニックネームを入れてください'); if (S.members.some((m) => norm(m.name) === norm(n))) return fail('その名前はほかの人が使っています。別の名前にしてください'); S.me = n; S.members.unshift({ name: n, role: '', attrs: {}, pending: true }); },
   approveme() { delete member(S.me).pending; (S.join[D(0)] = S.join[D(0)] || {})[S.me] = true; toast('参加が許可されました'); },
   approve(el) { const m = member(el.dataset.n); delete m.pending; log(m.name + ' の参加を許可'); toast(m.name + ' の参加を許可しました'); },
-  reject(el) { if (ui.tab === 'home' && ui.delq !== 'rej:' + el.dataset.n) { ui.delq = 'rej:' + el.dataset.n; return; } ui.delq = null; S.members = S.members.filter((m) => m.name !== el.dataset.n); log(el.dataset.n + ' の参加を断った'); },
+  reject(el) { if (ui.tab === 'home' && ui.delq !== 'rej:' + el.dataset.n) { ui.delq = 'rej:' + el.dataset.n; return; } ui.delq = null; if (typeof syRm === 'function') syRm(el.dataset.n); S.members = S.members.filter((m) => m.name !== el.dataset.n); log(el.dataset.n + ' の参加を断った'); },
   tab(el) { ui.tab = el.dataset.v; if (el.dataset.g) ui.setg = el.dataset.g; ui.sheet = null; ui.place = null; ui.rpts = []; ui.sel = null; ui.trap = null; ui.pin = null; ui.reset = false; ui.handover = false; ui.ns = false; },
   close() { ui.sheet = null; ui.trap = null; ui.pin = null; ui.optEdit = false; ui.optSel = null; },
   tick(el) { const it = S.lists.find((l) => l.id === el.dataset.l).items.find((i) => i.id === el.dataset.i); it.done = !it.done; it.doneBy = it.done ? S.me : ''; },
@@ -1330,7 +1330,7 @@ const act = {
   markcol(el) { const m = S.marks.find((x) => x.id === el.dataset.id); m.color = el.dataset.v; },
   giverole() { const m = member(val('rolewho')), r = val('rolewhat'); if (!m || !r) return; m.role = r; log(m.name + ' の役職を「' + r + '」に変更'); toast(m.name + ' を「' + r + '」にしました'); },
   delmember1() { ui.sheet.cd = true; }, delmember0() { ui.sheet.cd = false; },
-  delmember(el) { const n = el.dataset.n; S.members = S.members.filter((m) => m.name !== n); Object.values(S.join).forEach((j) => { delete j[n]; }); Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { g.members = g.members.filter((x) => x !== n); })); log(n + ' をメンバーから外した'); toast(n + ' を外しました'); ui.sheet = null; },
+  delmember(el) { const n = el.dataset.n; if (typeof syRm === 'function') syRm(n); S.members = S.members.filter((m) => m.name !== n); Object.values(S.join).forEach((j) => { delete j[n]; }); Object.values(S.assign).forEach((A) => A.groups.forEach((g) => { g.members = g.members.filter((x) => x !== n); })); log(n + ' をメンバーから外した'); toast(n + ' を外しました'); ui.sheet = null; },
   jall() { ui.jall = !ui.jall; },
   logmode(el) { ui.login = !!el.dataset.v; ui.keep = true; },
   attredit() { ui.attrEdit = !ui.attrEdit; ui.attrDel = null; },

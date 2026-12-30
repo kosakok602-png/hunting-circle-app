@@ -15,13 +15,14 @@ var ADMIN_ = 'アドミン';
 function isRep_(r) { return r === '代表' || r === ADMIN_; }
 function isLead_(d, r) { var L = get_(d, 'cfg/leadRoles') || ['代表', '副代表']; return isRep_(r) || (!!r && L.indexOf(r) >= 0); }
 // この人が、この行をこの中身に変えてよいか。ふだんの入力（罠・見回り・参加・配車・目印・巻狩り）は全員ができる
-function may_(d, k, v, nick, role, appr) {
+function may_(d, k, v, nick, role, appr, x) {
   if (k === 'cfg/season' || k === 'cfg/seasons' || k === 'cfg/approve') return isRep_(role);
   if (k === 'cfg/roles' || k === 'cfg/leadRoles' || k === 'cfg/types' || k === 'cfg/opts' || k === 'cfg/attrDefs' || k === 'cfg/links') return isLead_(d, role);
   if (k.indexOf('members/') !== 0) return true;
   var old = get_(d, k), nw = null; try { nw = v ? JSON.parse(v) : null; } catch (e) { return false; }
   var lead = isLead_(d, role), mine = k === 'members/' + nick;
   if (!old) return lead && !!nw && !isRep_(nw.role) || (isRep_(role) && !!nw);          // 新しく足す（ふつうは登録の時にサーバーが作る）
+  if (!nw && !x) return false;   // メンバーを消すのは、「外す」「断る」を押した時だけ（端末の古い記録のせいで消えるのを防ぐ）
   if (!nw) return mine ? !isRep_(old.role) || isRep_(role) : (old.pending ? lead || appr : lead && (!isRep_(old.role) || isRep_(role)));   // 外す・断る
   if ((old.role || '') !== (nw.role || '')) { if (!lead) return false; if ((isRep_(old.role) || isRep_(nw.role)) && !isRep_(role)) return false; }
   if (!!old.pending !== !!nw.pending) { if (nw.pending || !(lead || appr)) return false; }
@@ -220,7 +221,7 @@ var API_ = {
     }
     var now = Date.now(), n = 0, ops = q.ops || [];
     var role0 = me.role || '', appr0 = !!me.approver, no = [];
-    for (i = 0; i < ops.length; i++) { var o = ops[i]; if (typeof o.k !== 'string' || !o.k) continue; if (!may_(d, o.k, o.v == null ? '' : String(o.v), nick, role0, appr0)) { no.push(o.k); continue; } if (put_(d, o.k, o.v == null ? '' : String(o.v), Math.min(Number(o.t) || now, now + 60000), nick)) n++; }
+    for (i = 0; i < ops.length; i++) { var o = ops[i]; if (typeof o.k !== 'string' || !o.k) continue; if (!may_(d, o.k, o.v == null ? '' : String(o.v), nick, role0, appr0, o.x)) { no.push(o.k); continue; } if (put_(d, o.k, o.v == null ? '' : String(o.v), Math.min(Number(o.t) || now, now + 60000), nick)) n++; }
     var seen = false; for (i = 0; i < ops.length; i++) if (ops[i] && typeof ops[i].k === 'string' && ops[i].k.indexOf('tk/') !== 0 && ops[i].k.indexOf('pd/') !== 0) seen = true;   // 軌跡と写真だけなら、表は書き直さない
     if (n) flush_(d);
     viewsSoon_(d, n > 0 && seen);
