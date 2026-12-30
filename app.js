@@ -167,7 +167,14 @@ function shapeRows(kind, list) {
   return '<b style="font-size:14px;display:block;margin-top:10px">地図の記号の形</b><p class="note" style="margin:2px 0 6px">「▽ピン」はとがった先、「×」は交わる点が、正確な場所を指します。</p>' + list.map((d) => '<div class="row" style="min-height:44px;border-bottom:1px solid #EEE;gap:6px"><span style="flex:1;font-size:15px">' + esc(d.label) + '</span>' + opts.map((o) => '<button class="btn s' + ((d.shape === 's' ? 'c' : d.shape || 'c') === o[0] ? ' p' : ' dim') + '" style="height:36px;padding:0 10px" data-a="shape" data-k="' + kind + '" data-id="' + esc(d.id) + '" data-v="' + o[0] + '" aria-pressed="' + ((d.shape || 's') === o[0]) + '">' + o[1] + '</button>').join('') + '</div>').join('');
 }
 function fbAuto() { const l = (S.lists || []).find((x) => x.id === 'fb'); if (!l) return; l.items.forEach((i) => { const q = FB_NOTE[String(i.text || '').replace(/\s/g, '')]; if (q && i.aiQ !== q) { i.ai = q; i.aiQ = q; } if (!i.auto && FB_DONE.includes(String(i.text || '').replace(/\s/g, ''))) { i.auto = 1; if (!i.done) { i.done = true; i.doneBy = 'AI'; } } }); }
-function fixNames() { fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
+// 古い版のアプリが、罠を置いた日に自動で付けた「設置」を消す（12/30 の分を、代表・副代表の端末で1回だけ）
+function fixAutoSet() {
+  try { if (localStorage.getItem('hc-fixset1230') || !S.me || !member(S.me) || !isLead() || (API && !(typeof SY !== 'undefined' && SY.pulled))) return; } catch (e) { return; }
+  let n = 0; S.traps.forEach((t) => { const c = S.checks[t.id], r = c && c['2026-12-30']; if (r && r.o === 'set' && t.date === '2026-12-30' && r.by === t.by && !(r.hist || []).length) { delete c['2026-12-30']; n++; } });
+  try { localStorage.setItem('hc-fixset1230', '1'); } catch (e) { /* 保存できない環境 */ }
+  if (n) { log('自動で付いていた「設置」を ' + n + '件 消した'); toast('自動で付いていた「設置」を ' + n + '件 消しました'); }
+}
+function fixNames() { fixAutoSet(); fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
    S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; });   // 自分の名前を付けた罠（箱罠など）は、その名前で出す
   // 圏外で別々に付いて重なった番号は、後から設置したほうを振り直す
   const seen = {}; S.traps.slice().sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1)).forEach((t) => { const k = t.area + '/' + t.no; if (seen[k]) { t.no = Math.max(0, ...S.traps.filter((x) => x.area === t.area).map((x) => x.no || 0)) + 1; const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; } seen[t.area + '/' + t.no] = 1; }); }
@@ -244,7 +251,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-136';
+const VER = '12/30-137';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
