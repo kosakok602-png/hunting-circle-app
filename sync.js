@@ -17,7 +17,7 @@ function flat(s) {
   ARR.forEach((a) => (s[a] || []).forEach((x) => put(a + '/' + (a === 'members' ? x.name : x.id), x)));
   Object.keys(s.checks).forEach((t) => Object.keys(s.checks[t]).forEach((d) => put('checks/' + t + '/' + d, s.checks[t][d])));
   Object.keys(s.join).forEach((d) => Object.keys(s.join[d]).forEach((n) => { if (s.join[d][n]) put('join/' + d + '/' + n, true); }));
-  Object.keys(s.assign).forEach((d) => { const A = s.assign[d]; if (A.done || A.groups.some((g) => g.members.length || g.areas.length)) put('assign/' + d, A); });
+  Object.keys(s.assign).forEach((d) => { const A = s.assign[d]; if (A.done || (A.tasks || []).length || A.groups.some((g) => g.members.length || g.areas.length || (g.tasks || []).length || g.dest || g.name)) put('assign/' + d, A); });
   s.lists.forEach((l) => { put('lists/' + l.id, { id: l.id, name: l.name }); l.items.forEach((i) => put('items/' + l.id + '/' + i.id, i)); });
   s.archive.forEach((a) => put('archive/' + a.start, a));
   return o;
