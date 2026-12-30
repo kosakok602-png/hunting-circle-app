@@ -254,7 +254,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-150';
+const VER = '12/30-151';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -1618,7 +1618,8 @@ document.addEventListener('change', (e) => {
   if (t.dataset.c === 'markkind') { const m = S.marks.find((x) => x.id === t.dataset.id); if (ui.sheet) ui.sheet.ren = false; if (m) { m.kind = t.value; log('記号の種類を「' + markDef(m.kind).label + '」に変更'); save(); render(); } }
 });
 document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.isComposing || e.keyCode === 229) return;   // 日本語の変換を決める Enter では押さない
-  const b = e.target.parentElement.querySelector('button[data-a]'); if (b) b.click(); });
+  if (e.target.dataset.c) { e.target.blur(); return; }   // 書いた時点で反映される欄（組の名前など）は、キーボードを閉じるだけ
+  const b = [].find.call(e.target.parentElement.querySelectorAll('button[data-a]'), (x) => !x.classList.contains('x') && !x.classList.contains('warn') && !/^del|close/.test(x.dataset.a)); if (b) b.click(); });
 // マスの長押しで入力者を見る
 ['pointerup', 'pointercancel', 'pointermove'].forEach((n) => document.addEventListener(n, (e) => { if (n === 'pointermove' && Math.abs(e.movementX) + Math.abs(e.movementY) < 4) return; clearTimeout(pressTimer); }));
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('.cell')) e.preventDefault(); });
