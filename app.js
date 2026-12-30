@@ -174,7 +174,7 @@ function fixAutoSet() {
   try { localStorage.setItem('hc-fixset1230', '1'); } catch (e) { /* 保存できない環境 */ }
   if (n) { log('自動で付いていた「設置」を ' + n + '件 消した'); toast('自動で付いていた「設置」を ' + n + '件 消しました'); }
 }
-function fixNames() { fixAutoSet(); fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
+function fixNames() { fixAutoSet(); setTimeout(nearAuto, 3000); fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
    S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; });   // 自分の名前を付けた罠（箱罠など）は、その名前で出す
   // 圏外で別々に付いて重なった番号は、後から設置したほうを振り直す
   const seen = {}; S.traps.slice().sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1)).forEach((t) => { const k = t.area + '/' + t.no; if (seen[k]) { t.no = Math.max(0, ...S.traps.filter((x) => x.area === t.area).map((x) => x.no || 0)) + 1; const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; } seen[t.area + '/' + t.no] = 1; }); }
@@ -251,7 +251,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-138';
+const VER = '12/30-139';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -306,7 +306,7 @@ function sunBox() {
   return '<div style="border:1px solid #DDD;border-radius:12px;padding:10px 12px;margin-top:10px;display:grid;grid-template-columns:auto 1fr 1fr;gap:4px 14px;font-size:15px"><b style="grid-column:1/-1;font-size:13px">千葉県（千葉市）の日の出・日の入り</b>' + row(0, '今日') + row(1, '明日') + '</div>';
 }
 function vHome() {
-  let h = '<div class="pad">' + '<div class="row" style="gap:8px;margin-bottom:12px">' + (API ? '<button class="btn p" style="flex:1;height:52px;font-size:17px" data-a="refresh" aria-label="更新する：みんなの最新の内容を取り込み、アプリも最新版にする">↻ 更新する</button>' : '') + '<button class="btn" style="flex:1;height:52px;font-size:14px;padding:0 8px" data-a="fb">アプリへの要望を書く</button></div>' + '<div class="seg" style="margin-bottom:10px" role="group" aria-label="使う場所の切り替え"><button class="chip' + (SOLO ? '' : ' on') + '" style="flex:1" ' + (SOLO ? 'data-a="solo"' : 'aria-current="true"') + '>サークル</button><button class="chip' + (SOLO ? ' on' : '') + '" style="flex:1" ' + (SOLO ? 'aria-current="true"' : 'data-a="solo"') + '>個人用</button></div>' + (SOLO ? '<p class="note" style="margin:0 0 8px">個人用：このスマホだけに保存され、ほかの人には見えません。</p>' : '') + '<div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + (isRep() ? '<div class="row wrap" style="gap:6px;margin-top:6px">' + (S.seasons || []).filter((x) => x.name !== S.season.name).map((x) => '<button class="chip" data-a="seasonuse" data-v="' + esc(x.name) + '">「' + esc(x.name) + '」に切り替える</button>').join('') + '<button class="chip" data-a="tab" data-v="set">猟期の期間を変える</button></div>' : '') + joinBox() + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
+  let h = '<div class="pad">' + '<div class="row" style="gap:8px;margin-bottom:12px">' + (API ? '<button class="btn p" style="flex:1;height:52px;font-size:17px" data-a="refresh" aria-label="更新する：みんなの最新の内容を取り込み、アプリも最新版にする">↻ 更新する</button>' : '') + '<button class="btn" style="flex:1;height:52px;font-size:14px;padding:0 8px" data-a="fb">アプリへの要望を書く</button></div>' + offBox() + '<div class="seg" style="margin-bottom:10px" role="group" aria-label="使う場所の切り替え"><button class="chip' + (SOLO ? '' : ' on') + '" style="flex:1" ' + (SOLO ? 'data-a="solo"' : 'aria-current="true"') + '>サークル</button><button class="chip' + (SOLO ? ' on' : '') + '" style="flex:1" ' + (SOLO ? 'aria-current="true"' : 'data-a="solo"') + '>個人用</button></div>' + (SOLO ? '<p class="note" style="margin:0 0 8px">個人用：このスマホだけに保存され、ほかの人には見えません。</p>' : '') + '<div class="row" style="justify-content:space-between;font-size:14px;color:#666"><span>' + md(D(0)) + '（' + wd(D(0)) + '）</span><button class="btn s" data-a="tab" data-v="set">' + esc(S.me) + ' ・ 設定</button></div><p class="note" id="season" style="margin:8px 0 0">' + seasonLine() + '</p>' + (isRep() ? '<div class="row wrap" style="gap:6px;margin-top:6px">' + (S.seasons || []).filter((x) => x.name !== S.season.name).map((x) => '<button class="chip" data-a="seasonuse" data-v="' + esc(x.name) + '">「' + esc(x.name) + '」に切り替える</button>').join('') + '<button class="chip" data-a="tab" data-v="set">猟期の期間を変える</button></div>' : '') + joinBox() + sunBox() + '<h1 style="margin-top:12px;font-size:26px">今日のやること</h1>';
   // 決定した配車を、組ごとに出す（車・運転する人・乗る人・回る罠場）。自分の組は上に、濃い枠で出す
   [[0, '今日'], [1, '明日']].forEach((p) => {
     const A = S.assign[D(p[0])]; if (!A || !A.done) return;
@@ -843,25 +843,49 @@ const tileXY = (lat, lon, z) => [Math.floor((lon + 180) / 360 * Math.pow(2, z)),
 const CHIBA = [36.11, 34.89, 139.74, 140.88];   // 北・南・西・東
 let mapSaving = false;
 const mapSaved = () => { try { return localStorage.getItem('hc-mapsaved') || ''; } catch (e) { return ''; } };
-async function saveChiba() {
+// 罠場と目印の場所の控え。保存した時と変わっていたら、細かい地図が足りていない
+const mapSig = () => liveAreas().map((a) => { const p = areaPos(a); return a.id + Math.round(p[0] * 500) + Math.round(p[1] * 500) + liveTraps(a.id).length; }).concat(S.marks.map((k) => k.id)).sort().join('|');
+const mapStale = () => { try { return !!mapSaved() && localStorage.getItem('hc-mapsig') !== mapSig(); } catch (e) { return false; } };
+let nearTried = '';
+// 罠場が増えたり動いたりしたら、そのまわりの細かい地図だけを、電波のある時に自動で足す（数十枚ほど）
+function nearAuto() { if (!mapSaved() || mapSaving || navigator.onLine === false || !navigator.serviceWorker || !navigator.serviceWorker.controller) return; const g = mapSig(); if (nearTried === g || !mapStale()) return; nearTried = g; saveChiba(true); }
+// ホームに出す「圏外の準備」
+function offBox() {
+  const at = (typeof SY !== 'undefined' && SY.at) || 0, d = at ? new Date(at) : null, when = d ? md(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')) + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') : '';
+  const ok = '<b style="color:#2F7D32">✓</b> ', ng = '<b style="color:#B3261E">！</b> ', sv = mapSaved(), st = mapStale();
+  const body = '<div style="display:flex;flex-direction:column;gap:6px;font-size:14px">' +
+    '<span>' + ok + 'アプリの画面：保存済み</span>' +
+    '<span>' + ok + '罠の位置・見回り・目印：' + liveTraps().length + '基ぶんを保存済み' + (API && when ? '<small style="color:#666">（最後に受け取ったのは ' + when + '）</small>' : '') + '</span>' +
+    '<span>' + (sv ? ok + '普通の地図（千葉県全体）：保存済み（' + md(sv) + '）' : ng + '普通の地図：まだ保存していません') + '</span>' +
+    '<span>' + (sv ? ok + 'ハンターマップ（千葉県）：保存済み（' + md(sv) + '）' : ng + 'ハンターマップ：まだ保存していません') + '</span>' +
+    (st ? '<span>' + ng + '保存したあとに、罠場や目印が増えています。電波のある時に自動で足しますが、下のボタンでも足せます</span>' : '') + '</div>' +
+    (mapSaving ? '<p id="mapprog" style="font-weight:700;margin:0">保存中…</p><button class="btn s" data-a="savestop">保存を止める</button>' : '<button class="btn' + (sv && !st ? ' s' : ' p') + '" data-a="savemap">' + (sv ? '地図を保存し直す（足りない分だけ読み込みます）' : '地図を保存する（普通の地図＋ハンターマップ）') + '</button>') +
+    '<p class="note" style="margin:0">' + (sv ? '' : '約6,600枚・100MB前後です。<b>Wi-Fi のある場所で</b>、山に入る前に行ってください。数分かかります。<br>') + '圏外で入力した見回りや罠は、このスマホにためておき、電波が戻ると自動で送ります。写真は圏外では見られません。</p>';
+  const open = ui.off || mapSaving, sub = sv ? (st ? '地図の追加が必要です' : '準備できています') : '地図がまだ保存されていません';
+  return '<div style="border:' + (sv && !st ? '1px solid #CCC' : '2px solid #1A1A1A') + ';border-radius:12px;margin-bottom:10px;overflow:hidden"><button data-a="offtog" aria-expanded="' + !!open + '" style="width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:none;border:0;font:inherit;text-align:left;color:#1A1A1A"><span><b style="font-size:15px">圏外の準備</b><br><small style="color:' + (sv && !st ? '#2F7D32' : '#B3261E') + ';font-weight:700">' + sub + '</small></span><span aria-hidden="true">' + (open ? '▾' : '▸') + '</span></button>' + (open ? '<div style="padding:0 12px 12px;display:flex;flex-direction:column;gap:10px">' + body + '</div>' : '') + '</div>';
+}
+async function saveChiba(near) {
   if (mapSaving) return;
-  if (!('caches' in window) || !navigator.serviceWorker || !navigator.serviceWorker.controller) { toast('この開き方では地図を保存できません。ページを一度読み込み直してから試してください'); render(); return; }
-  if (navigator.onLine === false) { toast('圏外では保存できません。電波のある場所で押してください'); render(); return; }
+  if (!('caches' in window) || !navigator.serviceWorker || !navigator.serviceWorker.controller) { if (!near) { toast('この開き方では地図を保存できません。ページを一度読み込み直してから試してください'); render(); } return; }
+  if (navigator.onLine === false) { if (!near) { toast('圏外では保存できません。電波のある場所で押してください'); render(); } return; }
+  const sig0 = mapSig();
   const set = new Set(), G = 'https://cyberjapandata.gsi.go.jp/xyz/std/';
   const box = (n, so, w, e, z0, z1) => { for (let z = z0; z <= z1; z++) { const a1 = tileXY(n, w, z), a2 = tileXY(so, e, z); for (let x = a1[0]; x <= a2[0]; x++) for (let y = a1[1]; y <= a2[1]; y++) set.add(G + z + '/' + x + '/' + y + '.png'); } };
-  box(CHIBA[0], CHIBA[1], CHIBA[2], CHIBA[3], 9, 14);
+  if (!near) box(CHIBA[0], CHIBA[1], CHIBA[2], CHIBA[3], 9, 14);
   liveAreas().forEach((a) => { const ts = liveTraps(a.id), ps = ts.length ? ts.map((t) => [t.lat, t.lon]) : [areaPos(a)], m = 0.006; box(Math.max.apply(null, ps.map((p) => p[0])) + m, Math.min.apply(null, ps.map((p) => p[0])) - m, Math.min.apply(null, ps.map((p) => p[1])) - m, Math.max.apply(null, ps.map((p) => p[1])) + m, 15, 17); });
   S.marks.forEach((k) => box(k.lat + 0.003, k.lat - 0.003, k.lon - 0.003, k.lon + 0.003, 15, 17));
-  try { (await (await fetch('hunt/list.txt')).text()).split('\n').forEach((l) => { if (l.trim()) set.add(new URL('hunt/' + l.trim() + '.webp?3', location.href).href); }); } catch (e) { /* ハンターマップの一覧が取れなくても、地図は保存する */ }
+  if (!near) try { (await (await fetch('hunt/list.txt')).text()).split('\n').forEach((l) => { if (l.trim()) set.add(new URL('hunt/' + l.trim() + '.webp?3', location.href).href); }); } catch (e) { /* ハンターマップの一覧が取れなくても、地図は保存する */ }
   const urls = Array.from(set), c = await caches.open('tiles-v1'); let ok = 0, ng = 0;
   mapSaving = true; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   const show = () => { const el = document.getElementById('mapprog'); if (el) el.textContent = '保存中… ' + (ok + ng) + ' / ' + urls.length + ' 枚（画面を閉じずにお待ちください）'; };
-  ui.toast = ''; render(); show();
+  if (!near) { ui.toast = ''; render(); show(); }
   for (let i = 0; i < urls.length && mapSaving; i += 8) {
     await Promise.all(urls.slice(i, i + 8).map((u) => c.match(u).then((hit) => hit ? ok++ : fetch(u).then((r) => { r.ok ? ok++ : ng++; }, () => { ng++; }))));
-    show(); if (ng > 40 && ng > ok) break;   // つながらなくなったら、途中でやめる
+    if (!near) show(); if (ng > 40 && ng > ok) break;   // つながらなくなったら、途中でやめる
   }
   const stopped = !mapSaving; mapSaving = false;
+  if (!stopped && ng === 0) { try { localStorage.setItem('hc-mapsig', sig0); } catch (e) { /* 保存できない環境 */ } }
+  if (near) { if (ui.tab === 'home' && !ui.sheet) { ui.keep = true; render(); } return; }
   if (!stopped && ng === 0) { try { localStorage.setItem('hc-mapsaved', D(0)); } catch (e) { /* 保存できない環境 */ } toast('千葉県全体の地図を保存しました（' + ok + '枚）。圏外でも表示できます'); }
   else toast((stopped ? '保存を止めました。' : '') + '保存できたのは ' + ok + ' / ' + urls.length + ' 枚です。もう一度押すと、続きから保存します');
   render();
@@ -1176,6 +1200,7 @@ const act = {
   fitall() { ui.sheet = null; ui.pin = null; ui.trap = null; if (map) fitAll(); },
   markhere() { if (!here) return; ui.sheet = { k: 'newmark', kind: ui.place.mark, lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
   placehere() { if (!here) return; ui.sheet = { k: 'newtrap', lat: +here.lat.toFixed(6), lon: +here.lon.toFixed(6) }; ui.place = null; },
+  offtog() { ui.off = !ui.off; },
   savemap() { saveChiba(); }, savestop() { mapSaving = false; },
   seasonuse(el) { const x = (S.seasons || []).find((y) => y.name === el.dataset.v); if (!x || !isRep() || x.name === S.season.name) return; S.season = { name: x.name, start: x.start, end: x.end }; ui.delq = null; log('猟期を「' + x.name + '」に切り替え'); toast('猟期を「' + x.name + '」に切り替えました'); },
   seasondel(el) { const n = el.dataset.v; if (!isRep() || n === S.season.name) return; if (ui.delq !== 'sn:' + n) { ui.delq = 'sn:' + n; return; } ui.delq = null; S.seasons = S.seasons.filter((y) => y.name !== n); log('猟期「' + n + '」を一覧から削除'); },

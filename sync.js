@@ -82,7 +82,7 @@ function syncNow() {
     if (r.err) throw new Error(r.err);
     syErr = ''; syFail = 0;
     if (r.pending || r.out) { SY.status = r.out ? 'out' : 'pending'; sySave(); render(); return; }
-    SY.status = 'ok';
+    SY.status = 'ok'; SY.at = Date.now();
     if (r.denied && typeof toast === 'function') toast('権限のない変更が ' + r.denied + '件あり、元に戻しました');
     SY.out = SY.out.filter((o) => !sent.some((x) => x.k === o.k && x.t === o.t));
     if (psent.length) phSent(psent);
