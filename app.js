@@ -251,7 +251,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-146';
+const VER = '12/30-147';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -880,10 +880,13 @@ async function saveChiba(near) {
   liveAreas().forEach((a) => { const ts = liveTraps(a.id), ps = ts.length ? ts.map((t) => [t.lat, t.lon]) : [areaPos(a)], m = 0.006; box(Math.max.apply(null, ps.map((p) => p[0])) + m, Math.min.apply(null, ps.map((p) => p[0])) - m, Math.min.apply(null, ps.map((p) => p[1])) - m, Math.max.apply(null, ps.map((p) => p[1])) + m, 15, 17); });
   S.marks.forEach((k) => box(k.lat + 0.003, k.lat - 0.003, k.lon - 0.003, k.lon + 0.003, 15, 17));
   if (!near) try { (await (await fetch('hunt/list.txt')).text()).split('\n').forEach((l) => { if (l.trim()) set.add(new URL('hunt/' + l.trim() + '.webp?3', location.href).href); }); } catch (e) { /* ハンターマップの一覧が取れなくても、地図は保存する */ }
-  const urls = Array.from(set), c = await caches.open('tiles-v1'); let ok = 0, ng = 0, got = 0;
+  const all = Array.from(set), c = await caches.open('tiles-v1'); let ok = 0, ng = 0, got = 0;
+  // 先に、まだ保存していない分だけを選び出す（保存済みの分は読み込み直さない）
+  let have = new Set(); try { have = new Set((await c.keys()).map((r) => r.url)); } catch (e) { /* 一覧が取れない時は、1枚ずつ確かめる */ }
+  const urls = all.filter((u) => !have.has(u)); ok = all.length - urls.length; const ok0 = ok;
   mapSaving = true; if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  const show = () => { const el = document.getElementById('mapprog'); if (el) el.textContent = '保存中… ' + (ok + ng) + ' / ' + urls.length + ' 枚（画面を閉じずにお待ちください）'; };
-  if (!near) { ui.toast = ''; render(); show(); }
+  const show = () => { const el = document.getElementById('mapprog'); if (el) el.textContent = '足りない ' + urls.length + '枚を読み込み中… ' + (ok - ok0 + ng) + ' / ' + urls.length + ' 枚（画面を閉じずにお待ちください）'; };
+  if (!near && urls.length) { ui.toast = ''; render(); show(); }
   for (let i = 0; i < urls.length && mapSaving; i += 8) {
     await Promise.all(urls.slice(i, i + 8).map((u) => c.match(u).then((hit) => hit ? ok++ : fetch(u).then((r) => { if (r.ok) { ok++; got++; } else ng++; }, () => { ng++; }))));
     if (!near) show(); if (ng > 40 && ng > ok) break;   // つながらなくなったら、途中でやめる
@@ -892,7 +895,7 @@ async function saveChiba(near) {
   if (!stopped && ng === 0) { try { localStorage.setItem('hc-mapsig', sig0); } catch (e) { /* 保存できない環境 */ } }
   if (near) { if (ui.tab === 'home' && !ui.sheet) { ui.keep = true; render(); } return; }
   if (!stopped && ng === 0) { try { localStorage.setItem('hc-mapsaved', D(0)); localStorage.setItem('hc-mapsavedat', String(Date.now())); } catch (e) { /* 保存できない環境 */ } toast(got ? '地図を保存しました（新しく ' + got + '枚、合わせて ' + ok + '枚）。圏外でも表示できます' : 'すでに全部保存されています（' + ok + '枚）。圏外でも表示できます'); }
-  else toast((stopped ? '保存を止めました。' : '') + '保存できたのは ' + ok + ' / ' + urls.length + ' 枚です。もう一度押すと、続きから保存します');
+  else toast((stopped ? '保存を止めました。' : '') + '保存できたのは ' + ok + ' / ' + all.length + ' 枚です。もう一度押すと、続きから保存します');
   render();
 }
 // ---------- 下から出る枠 ----------
