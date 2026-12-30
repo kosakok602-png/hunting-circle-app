@@ -70,7 +70,7 @@ function seed() {
       { id: 'shop', name: '買い物', items: [{ id: uid(), text: 'ねきり', by: 'やまびこ', done: false }, { id: uid(), text: 'ピンクテープ', by: 'こだま', done: false }] },
       { id: 'fb', name: 'アプリへの要望', items: [] },
     ],
-    markDefs: [{ id: 'base', label: '拠点', ch: '拠' }, { id: 'park', label: '駐車地点', ch: 'P' }, { id: 'fork', label: '分岐・目印', ch: '旗' }, { id: 'warn', label: '危険・注意', ch: '！' }],
+    markDefs: [{ id: 'base', label: '拠点', ch: '拠' }, { id: 'park', label: '駐車地点', ch: 'P' }, { id: 'fork', label: '分岐・目印', ch: '旗' }, { id: 'warn', label: '危険・注意', ch: '！' }, { id: 'slide', label: '崩落・土砂くずれ', ch: '崩', color: '#C0392B' }, { id: 'closed', label: '通行止め', ch: '止', color: '#C0392B' }, { id: 'tree', label: '倒木', ch: '倒', color: '#F2C94C' }],
     marks: [], routes: [],
     log: [],
   };
@@ -174,7 +174,10 @@ function fixAutoSet() {
   try { localStorage.setItem('hc-fixset1230b', '1'); } catch (e) { /* 保存できない環境 */ }
   if (n) { log('自動で付いていた「設置」を ' + n + '件 消した'); toast('自動で付いていた「設置」を ' + n + '件 消しました'); }
 }
-function fixNames() { fixAutoSet(); setTimeout(nearAuto, 3000); fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
+// 道の危険を知らせる種類（崩落・通行止め・倒木）を、まだなければ足す（端末ごとに1回）
+function fixHazard() { try { if (localStorage.getItem('hc-haz1') || !S.me || !member(S.me) || (API && !(typeof SY !== 'undefined' && SY.pulled))) return; localStorage.setItem('hc-haz1', '1'); } catch (e) { return; }
+  [{ id: 'slide', label: '崩落・土砂くずれ', ch: '崩', color: '#C0392B' }, { id: 'closed', label: '通行止め', ch: '止', color: '#C0392B' }, { id: 'tree', label: '倒木', ch: '倒', color: '#F2C94C' }].reverse().forEach((d) => { if (!S.markDefs.some((x) => x.id === d.id || x.label === d.label)) { const i = S.markDefs.findIndex((x) => x.id === 'warn'); S.markDefs.splice(i < 0 ? S.markDefs.length : i + 1, 0, d); } }); }
+function fixNames() { fixAutoSet(); fixHazard(); setTimeout(nearAuto, 3000); fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
    S.traps.forEach((t) => { if (!t.no || t.noArea !== t.area) { t.no = Math.max(0, ...S.traps.filter((x) => x !== t && x.area === t.area && x.noArea === t.area).map((x) => x.no || 0)) + 1; t.noArea = t.area; } const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; });   // 自分の名前を付けた罠（箱罠など）は、その名前で出す
   // 圏外で別々に付いて重なった番号は、後から設置したほうを振り直す
   const seen = {}; S.traps.slice().sort((a, b) => (a.date + a.id < b.date + b.id ? -1 : 1)).forEach((t) => { const k = t.area + '/' + t.no; if (seen[k]) { t.no = Math.max(0, ...S.traps.filter((x) => x.area === t.area).map((x) => x.no || 0)) + 1; const a = S.areas.find((x) => x.id === t.area); t.name = t.own || (a ? a.name : '罠') + '-' + t.no; } seen[t.area + '/' + t.no] = 1; }); }
@@ -199,7 +202,7 @@ const byUse = (defs, items, key) => { const n = {}; items.forEach((x) => { n[x[k
 const markDefsU = () => byUse(S.markDefs, S.marks, 'kind'), typesU = () => byUse(S.types, S.traps, 'type');
 // 目印の種類のまとまり。名前から自動で分け、あとから変えられる
 const MK_G = [['base', '拠点・駐車'], ['road', '道・注意'], ['animal', '動物・目撃'], ['fac', '施設・回収'], ['etc', 'そのほか']];
-const mkGrp = (d) => d.grp || (/拠点|駐車|集合|基地/.test(d.label) ? 'base' : /分岐|目印|危険|注意|道|ゲート|通行|崖|橋/.test(d.label) ? 'road' : /目撃|シカ|鹿|イノシシ|猪|リス|鴨|カモ|キョン|サル|猿|クマ|熊|鳥|足跡|ぬた|糞|獣/.test(d.label) ? 'animal' : /ゴミ|回収|米糠|ぬか|水場|トイレ|店|倉庫|収集|小屋|餌/.test(d.label) ? 'fac' : 'etc');
+const mkGrp = (d) => d.grp || (/拠点|駐車|集合|基地/.test(d.label) ? 'base' : /分岐|目印|危険|注意|道|ゲート|通行|崖|橋|崩|土砂|倒木|落石|冠水/.test(d.label) ? 'road' : /目撃|シカ|鹿|イノシシ|猪|リス|鴨|カモ|キョン|サル|猿|クマ|熊|鳥|足跡|ぬた|糞|獣/.test(d.label) ? 'animal' : /ゴミ|回収|米糠|ぬか|水場|トイレ|店|倉庫|収集|小屋|餌/.test(d.label) ? 'fac' : 'etc');
 // まとまりごとに並べる（中は、よく使う順）。f は1つ分の HTML を作る
 // まとまりも、地図でよく使われている順に並べる（同じ数なら元の順）
 const mkGroupsU = () => { const u = markDefsU(), n = {}; S.marks.forEach((m) => { const d = S.markDefs.find((x) => x.id === m.kind); if (d) n[mkGrp(d)] = (n[mkGrp(d)] || 0) + 1; }); return MK_G.map((g, i) => [g, i]).sort((a, b) => (n[b[0][0]] || 0) - (n[a[0][0]] || 0) || a[1] - b[1]).map((x) => x[0]); };
@@ -251,7 +254,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-147';
+const VER = '12/30-148';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -772,7 +775,7 @@ function drawMap() {
   if (!map) return; layer.clearLayers();
   const go = (f) => () => { f(); save(); render(); };
   const mLab = (m) => [m.area && areaOf(m.area) ? areaOf(m.area).name : '', m.note || ''].filter(Boolean).join(' ');   // ひも付けた罠場の名前を、ひとことの前に出す
-  const dm = (m) => { const d = Object.assign({}, markDef(m.kind), m.shape ? { shape: m.shape } : {}); L.marker([m.lat, m.lon], { icon: icon('<button class="sym ' + (d.shape || 's') + ' mark' + (!d.shape && m.kind === 'warn' ? ' dia' : '') + '"' + (m.color ? ' style="' + (d.shape === 'x' ? '--c:' + m.color : 'background:' + m.color + ';color:' + (m.color === '#F2C94C' ? '#1A1A1A' : '#fff')) + '"' : '') + ' aria-label="' + esc(d.label) + '"><span>' + esc(d.ch) + '</span></button>' + (mLab(m) ? '<span class="lab"' + (d.shape === 'v' ? ' style="transform:translate(-50%,5px)"' : '') + '>' + esc(mLab(m)) + '</span>' : '')) }).on('click', go(() => { ui.sheet = { k: 'mark', m: m.id }; })).addTo(layer); };
+  const dm = (m) => { const d = Object.assign({}, markDef(m.kind), m.shape ? { shape: m.shape } : {}), mc = m.color || d.color || ''; L.marker([m.lat, m.lon], { icon: icon('<button class="sym ' + (d.shape || 's') + ' mark' + (!d.shape && m.kind === 'warn' ? ' dia' : '') + '"' + (mc ? ' style="' + (d.shape === 'x' ? '--c:' + mc : 'background:' + mc + ';color:' + (mc === '#F2C94C' ? '#1A1A1A' : '#fff')) + '"' : '') + ' aria-label="' + esc(d.label) + '"><span>' + esc(d.ch) + '</span></button>' + (mLab(m) ? '<span class="lab"' + (d.shape === 'v' ? ' style="transform:translate(-50%,5px)"' : '') + '>' + esc(mLab(m)) + '</span>' : '')) }).on('click', go(() => { ui.sheet = { k: 'mark', m: m.id }; })).addTo(layer); };
   if (map.getZoom() < ZT) {
     S.marks.filter((m) => wideKind(m.kind) && shown('m:' + m.kind)).forEach(dm);
     mapAreas().forEach((a) => L.marker(areaPos(a), { icon: icon('<button class="pin' + (ui.pin === a.id ? ' on' : '') + '" aria-label="' + esc(a.name) + '">' + liveTraps(a.id).length + '</button><span class="lab" style="transform:translate(-50%,26px)">' + esc(a.name) + '</span>') }).on('click', go(() => { ui.pin = a.id; ui.sheet = { k: 'pin', a: a.id }; })).addTo(layer));
