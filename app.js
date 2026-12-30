@@ -169,9 +169,9 @@ function shapeRows(kind, list) {
 function fbAuto() { const l = (S.lists || []).find((x) => x.id === 'fb'); if (!l) return; l.items.forEach((i) => { const q = FB_NOTE[String(i.text || '').replace(/\s/g, '')]; if (q && i.aiQ !== q) { i.ai = q; i.aiQ = q; } if (!i.auto && FB_DONE.includes(String(i.text || '').replace(/\s/g, ''))) { i.auto = 1; if (!i.done) { i.done = true; i.doneBy = 'AI'; } } }); }
 // 古い版のアプリが、罠を置いた日に自動で付けた「設置」を消す（12/30 の分を、代表・副代表の端末で1回だけ）
 function fixAutoSet() {
-  try { if (localStorage.getItem('hc-fixset1230') || !S.me || !member(S.me) || !isLead() || (API && !(typeof SY !== 'undefined' && SY.pulled))) return; } catch (e) { return; }
+  try { if (localStorage.getItem('hc-fixset1230b') || !S.me || !member(S.me) || !isLead() || (API && !(typeof SY !== 'undefined' && SY.pulled))) return; } catch (e) { return; }
   let n = 0; S.traps.forEach((t) => { const c = S.checks[t.id], r = c && c['2026-12-30']; if (r && r.o === 'set' && t.date === '2026-12-30' && r.by === t.by && !(r.hist || []).length) { delete c['2026-12-30']; n++; } });
-  try { localStorage.setItem('hc-fixset1230', '1'); } catch (e) { /* 保存できない環境 */ }
+  try { localStorage.setItem('hc-fixset1230b', '1'); } catch (e) { /* 保存できない環境 */ }
   if (n) { log('自動で付いていた「設置」を ' + n + '件 消した'); toast('自動で付いていた「設置」を ' + n + '件 消しました'); }
 }
 function fixNames() { fixAutoSet(); setTimeout(nearAuto, 3000); fbAuto(); trashClean(); (S.types || []).forEach((d) => { if (!d.sh2) { if (d.shape !== 'x') d.shape = 'v'; d.sh2 = 1; } });   // 罠の記号は、先が場所を指す▽ピンを標準にする（1回だけ直す。あとから選び直せる）
@@ -251,7 +251,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-140';
+const VER = '12/30-141';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -1346,7 +1346,7 @@ const act = {
       // 自動：近いもの（およそ600m以内）を同じ罠場にまとめ、名前は最初の罠の名前から付ける
       if (auto) { const cl = []; k.pts.filter((p) => p.kd !== '目印' && !p.area).forEach((p) => { let c = cl.find((x) => Math.abs(x.lat - p.lat) < 0.0055 && Math.abs(x.lon - p.lon) < 0.0066); if (!c) { let nm = (p.note || '罠場').split('：')[0].replace(/[\s　]*[0-9０-９]+$/, '').slice(0, 10) || '罠場', i = 2; const base = nm; while (cl.some((x) => x.name === nm)) nm = base.slice(0, 8) + i++; c = { lat: p.lat, lon: p.lon, name: nm }; cl.push(c); } p.area = c.name; }); }
       const areaFor = (nm, p) => { const ex = liveAreas().find((a) => norm(a.name) === norm(nm)); if (ex) return ex.id; const id = uid(); S.areas.push({ id: id, name: nm, lat: p.lat, lon: p.lon }); log('罠場「' + nm + '」を追加'); return id; };
-      k.pts.forEach((p) => { if (p.kd === '目印') { nm++; return addMark(p, (S.markDefs.find((d) => d.label === p.type) || { id: 'fork' }).id); } nt++; const ar = p.area ? areaFor(p.area, p) : an ? areaFor(an, p) : sel; const id = uid(), ty = (S.types.find((t) => t.label === p.type) || {}).id || type; S.traps.push({ id: id, name: '', type: ty, area: ar, lat: p.lat, lon: p.lon, by: S.me, date: D(0), note: (p.note || '').slice(0, 40) }); (S.checks[id] = {})[D(0)] = { o: 'set', by: S.me, with: [], at: Date.now(), hist: [] }; });
+      k.pts.forEach((p) => { if (p.kd === '目印') { nm++; return addMark(p, (S.markDefs.find((d) => d.label === p.type) || { id: 'fork' }).id); } nt++; const ar = p.area ? areaFor(p.area, p) : an ? areaFor(an, p) : sel; const id = uid(), ty = (S.types.find((t) => t.label === p.type) || {}).id || type; S.traps.push({ id: id, name: '', type: ty, area: ar, lat: p.lat, lon: p.lon, by: S.me, date: D(0), note: (p.note || '').slice(0, 40) }); });   // 見回り表には何も付けない（「設置」は、押した時だけ）
       fixNames();
     } else {
       const kind = val('impkind') || 'fork';
