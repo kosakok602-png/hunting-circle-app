@@ -254,7 +254,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '12/30-149';
+const VER = '12/30-150';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -1429,7 +1429,8 @@ document.addEventListener('click', (e) => {
   if (pressed) { pressed = false; return; }
   const f = act[el.dataset.a]; if (!f) return;
   const an = el.dataset.a; if (S.me && member(S.me)) { if (LEAD_ACTS.includes(an) && !isLead()) { fail('この変更は、代表・副代表だけができます'); render(); return; } if (REP_ACTS.includes(an) && !isRep()) { fail('この変更は、代表とアドミンだけができます'); render(); return; } if (APPR_ACTS.includes(an) && !canApprove()) { fail('参加の許可は、代表・副代表と、任された人だけができます'); render(); return; } }
-  f(el, e); save(); render();
+  try { f(el, e); } catch (x) { ui.toast = 'うまくいきませんでした（' + an + '：' + String(x && x.message || x).slice(0, 80) + '）。この画面の写真を送ってください'; try { render(); } catch (y) { /* 描き直せない時はそのまま */ } return; }
+  save(); render();
 });
 // 国土地理院の住所検索。言葉を順に試し、最初に見つかった候補を返す
 function gsiSearch(words) {
@@ -1616,7 +1617,8 @@ document.addEventListener('change', (e) => {
   if (t.dataset.c === 'markkind' && t.value === '__ren') { if (ui.sheet) ui.sheet.ren = true; render(); const i = document.getElementById('mkname'); if (i) { i.focus(); i.select(); } return; }
   if (t.dataset.c === 'markkind') { const m = S.marks.find((x) => x.id === t.dataset.id); if (ui.sheet) ui.sheet.ren = false; if (m) { m.kind = t.value; log('記号の種類を「' + markDef(m.kind).label + '」に変更'); save(); render(); } }
 });
-document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; const b = e.target.parentElement.querySelector('button[data-a]'); if (b) b.click(); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.isComposing || e.keyCode === 229) return;   // 日本語の変換を決める Enter では押さない
+  const b = e.target.parentElement.querySelector('button[data-a]'); if (b) b.click(); });
 // マスの長押しで入力者を見る
 ['pointerup', 'pointercancel', 'pointermove'].forEach((n) => document.addEventListener(n, (e) => { if (n === 'pointermove' && Math.abs(e.movementX) + Math.abs(e.movementY) < 4) return; clearTimeout(pressTimer); }));
 document.addEventListener('contextmenu', (e) => { if (e.target.closest('.cell')) e.preventDefault(); });
