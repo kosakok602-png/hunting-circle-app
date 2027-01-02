@@ -256,7 +256,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '1/2-156';
+const VER = '1/2-157';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -554,9 +554,11 @@ function vAssign() {
   L += '<button class="btn s" data-a="addgrp" style="width:100%">＋ 組を増やす</button>';
   const usedA = new Set([].concat(...A.groups.map((g) => g.areas))), usedT = new Set([].concat(...A.groups.map(gTasks)));
   const freeM = part.filter((m) => !placed.has(m.name)), freeA = las.filter((a) => !usedA.has(a.id)), freeT = taskNames(A).filter((n) => !usedT.has(n));
-  const R = '<div class="grp un asR' + (any ? ' can' : '') + '" data-a="drop" data-g="">' + lbl('まだ組に入っていない人') + '<div class="row wrap" style="gap:6px">' + (freeM.map(chip).join('') || '<span class="note">全員入りました</span>') + '</div>' +
-    lbl('まだ組に入っていない罠場') + '<div class="row wrap" style="gap:4px">' + (freeA.map(chipA).join('') || '<span class="note">' + (las.length ? '全部入りました' : '罠場がありません') + '</span>') + '</div>' +
-    lbl('罠場以外のやること') + (freeT.length ? '<div class="row wrap" style="gap:4px">' + freeT.map(chipT).join('') + '</div>' : '') + '<div class="row" style="gap:4px"><input class="inp" style="flex:1;min-width:0;height:36px;font-size:13px;padding:0 8px" maxlength="20" id="newtask" placeholder="例：買い物" aria-label="罠場以外のやることを足す"><button class="btn s" style="flex:none;padding:0 10px" data-a="taskadd">追加</button></div></div>';
+  const off = ui.asOff || {}, box = (k, title, n, body) => '<div class="grp un' + (any ? ' can' : '') + '" style="min-height:0" data-a="drop" data-g=""><button class="asH" data-a="asfold" data-v="' + k + '" aria-expanded="' + !off[k] + '"><span>' + title + (n ? '（' + n + '）' : '') + '</span><span>' + (off[k] ? '▸' : '▾') + '</span></button>' + (off[k] ? '' : body) + '</div>';
+  const R = '<div class="asR">' +
+    box('m', 'まだ組に入っていない人', freeM.length, '<div class="row wrap" style="gap:6px">' + (freeM.map(chip).join('') || '<span class="note">全員入りました</span>') + '</div>') +
+    box('a', 'まだ組に入っていない罠場', freeA.length, '<div class="row wrap" style="gap:4px">' + (freeA.map(chipA).join('') || '<span class="note">' + (las.length ? '全部入りました' : '罠場がありません') + '</span>') + '</div>') +
+    box('t', '罠場以外のやること', freeT.length, (freeT.length ? '<div class="row wrap" style="gap:4px">' + freeT.map(chipT).join('') + '</div>' : '') + '<div class="row" style="gap:4px"><input class="inp" style="flex:1;min-width:0;height:36px;font-size:13px;padding:0 8px" maxlength="20" id="newtask" placeholder="例：買い物" aria-label="罠場以外のやることを足す"><button class="btn s" style="flex:none;padding:0 10px" data-a="taskadd">追加</button></div>') + '</div>';
   h += '<div class="as2"><div class="asL">' + L + '</div>' + R + '</div><button class="btn p w" style="margin-top:12px" data-a="decide">' + (A.done ? '変更を決定する' : '決定する') + '</button></div>';
   return h;
 }
@@ -1404,6 +1406,7 @@ const act = {
   addattr() { const n = val('newattr'); if (!n) return fail('項目の名前を入れてください'); S.attrDefs.push({ id: uid(), label: n, mark: n.slice(0, 1), color: ui.newcol || '' }); ui.newcol = ''; log('人の情報の項目「' + n + '」を追加'); },
   adate(el) { ui.adate = el.dataset.v; ui.sel = ui.selA = ui.selT = null; },
   pick(el) { ui.sel = ui.sel === el.dataset.n ? null : el.dataset.n; ui.selA = ui.selT = null; },
+  asfold(el) { ui.asOff = ui.asOff || {}; ui.asOff[el.dataset.v] = !ui.asOff[el.dataset.v]; },
   apick(el) { ui.selA = ui.selA === el.dataset.v ? null : el.dataset.v; ui.sel = ui.selT = null; },
   tpick(el) { ui.selT = ui.selT === el.dataset.v ? null : el.dataset.v; ui.sel = ui.selA = null; },
   drop(el) { if (ui.sel) { moveMember(ui.sel, el.dataset.g); getAssign(ui.adate); } else if (ui.selA) moveArea(ui.selA, el.dataset.g); else if (ui.selT) moveTask(ui.selT, el.dataset.g); },

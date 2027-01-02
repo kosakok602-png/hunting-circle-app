@@ -219,7 +219,9 @@ nav button.on{color:#7DC470;border-top-color:#7DC470}
 /* 振り分け：左に組（車）、右に人・罠場・やること */
 .as2{display:flex;gap:8px;align-items:flex-start}
 .asL{flex:1.15;min-width:0}
-.asR{flex:1;min-width:0;position:sticky;top:8px;max-height:calc(100vh - 150px);overflow-y:auto;margin-bottom:0;background:#fff}
+.asR{flex:1;min-width:0;position:sticky;top:8px;max-height:calc(100vh - 150px);overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.asR .grp{margin-bottom:0;background:#fff}
+.asH{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;min-height:36px;padding:0;border:0;background:none;font-size:13px;font-weight:700;color:#333;text-align:left}
 .as2 .grp{padding:8px;gap:6px;min-height:72px}
 .grp.can{border:2px dashed #3F7D3A}
 .chip.ar,.chip.tk{height:34px;font-size:13px;border-radius:17px;padding:0 10px}
