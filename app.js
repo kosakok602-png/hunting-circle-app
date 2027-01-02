@@ -256,7 +256,7 @@ const llRow = (ll) => '<div class="row" style="justify-content:space-between;fon
 const gmap = (ll) => 'https://www.google.com/maps/dir/?api=1&destination=' + ll[0] + ',' + ll[1];
 
 // ---------- 画面 ----------
-const VER = '1/2-155';
+const VER = '1/2-156';
 // 新しい版が公開されていたら、自動で読み込み直す（入力の途中では行わない）
 function doUpdate(tag) { const go = () => { location.replace(location.pathname + '?v=' + encodeURIComponent(tag)); }; const p = []; if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))); if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('shell') === 0).map((k) => caches.delete(k))))); Promise.all(p).then(go, go); }
 function checkVer() {
@@ -511,7 +511,7 @@ function vJoin() {
   const allDays = () => { const a = [], e = new Date(S.season.end + 'T00:00:00'); for (let d = new Date(S.season.start + 'T00:00:00'), n = 0; d <= e && n < 200; d.setDate(d.getDate() + 1), n++) a.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); return a; };
   const days = ui.jall ? allDays() : [-1, 0, 1, 2, 3, 4, 5].map(D).filter(inSeason), me = member(S.me);
   const ms = [me].concat(actives().filter((m) => m !== me));
-  let h = '<div class="pad"><h1>参加表</h1><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="sub" style="margin:0">' + (ui.jall ? '猟期のすべての日（' + md(S.season.start) + '〜' + md(S.season.end) + '）' : '昨日から1週間') + '</span><button class="btn s" data-a="jall">' + (ui.jall ? '1週間の表示に戻す' : 'すべての期間を表示') + '</button></div><button class="btn s" style="margin-bottom:8px" data-a="jimp">スプレッドシートから読み込む</button><div class="sx" id="joinsx" data-keep="1"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
+  let h = '<div class="pad"><h1>参加表</h1><button class="btn p w" style="margin-bottom:12px" data-a="tab" data-v="assign">配車・振り分けへ ›</button><div class="row wrap" style="font-size:13px;margin-bottom:10px">' + S.attrDefs.filter((a) => a.color).map((a) => '<span class="row" style="gap:5px"><span style="width:14px;height:14px;background:' + a.color + '"></span>' + esc(a.label) + '</span>').join('') + '</div><div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="sub" style="margin:0">' + (ui.jall ? '猟期のすべての日（' + md(S.season.start) + '〜' + md(S.season.end) + '）' : '昨日から1週間') + '</span><button class="btn s" data-a="jall">' + (ui.jall ? '1週間の表示に戻す' : 'すべての期間を表示') + '</button></div><button class="btn s" style="margin-bottom:8px" data-a="jimp">スプレッドシートから読み込む</button><div class="sx" id="joinsx" data-keep="1"><table><tr><th class="c0" style="min-width:92px;max-width:92px"></th>' +
     ms.map((m) => '<th class="jh' + (m === me ? ' me' : '') + '">' + '<button class="jn" data-a="minfo" data-n="' + esc(m.name) + '">' + esc(m.name) + '</button></th>').join('') + '</tr>';
   days.forEach((d) => {
     const j = S.join[d] || {}, n = Object.keys(j).filter((k) => j[k] && member(k) && !member(k).pending).length;
@@ -522,7 +522,7 @@ function vJoin() {
   });
   h += '</table></div>' + (days.length ? '' : '<p class="sub">猟期の外のため、参加を入れられる日がありません。</p>') + '<h2>自分の情報（いつもの設定）</h2><p class="sub">参加を入れると、この内容がそのまま使われます。</p>' + S.attrDefs.map((a) => '<button class="tog" data-a="attr" data-v="' + a.id + '"><span>' + esc(a.label) + '</span><span class="sw' + (me.attrs[a.id] ? ' on' : '') + '"></span></button>').join('') +
     attrEditor() +
-    '<button class="btn p w" style="margin-top:16px" data-a="tab" data-v="assign">振り分けへ</button></div>';
+    '</div>';
   return h;
 }
 // 組ごとの車：運転する人（車を出せる人から選ぶ）と、乗れる人数
@@ -538,15 +538,26 @@ function vAssign() {
   const d = ui.adate, A = getAssign(d), j = S.join[d] || {}, part = actives().filter((m) => j[m.name]);
   const chip = (m) => '<button class="chip' + (ui.sel === m.name ? ' on' : '') + '" data-a="pick" data-n="' + esc(m.name) + '">' + esc(m.name) + (marks(m) ? ' <span style="font-size:12px">' + esc(marks(m)) + '</span>' : '') + '</button>';
   let h = '<div class="pad"><div class="row" style="justify-content:space-between"><h1>配車・振り分け</h1><button class="btn s" data-a="tab" data-v="join">‹ 参加表</button></div><div class="seg"><button class="chip' + (d === D(0) ? ' on' : '') + '" data-a="adate" data-v="' + D(0) + '">今日 ' + md(D(0)) + '</button><button class="chip' + (d === D(1) ? ' on' : '') + '" data-a="adate" data-v="' + D(1) + '">明日 ' + md(D(1)) + '</button>' + [...new Set(Object.keys(S.assign).filter((k) => k > D(1) && S.assign[k].groups.some((g) => g.members.length)).concat(d > D(1) ? [d] : []))].sort().slice(0, 5).map((k) => '<button class="chip' + (d === k ? ' on' : '') + '" data-a="adate" data-v="' + k + '">' + md(k) + '（' + wd(k) + '）</button>').join('') + '<input class="inp" type="date" id="adate" value="' + d + '" style="flex:none;width:150px;height:40px" aria-label="日付を選ぶ"></div>' +
-    '<p class="sub"><b>名前を指でつかんで、乗せたい組の枠まで動かします。</b>タップしてから枠をタップでも入ります。組の名前は書き換えられます（例：1号車、軽トラ）。日付ごとに別々に決められます。' + md(d) + ' に参加を入れた ' + part.length + '人が出ています。' + (ui.sel && member(ui.sel) ? '<br><b>「' + esc(ui.sel) + '」を選択中' + (member(ui.sel).role ? '（' + esc(member(ui.sel).role) + '）' : '') + '</b>' : '') + (A.done ? '<br><b>この日は決定済みです。動かすと変更できます。</b>' : '') + '</p>';
-  const placed = new Set();
+    '<p class="sub"><b>右の人・罠場・やることを押してから、左の組を押すと入ります。</b>指でつかんで動かしても入ります。外す時は、押してから右の枠を押します。' + md(d) + ' の参加は ' + part.length + '人です。' + (ui.sel && member(ui.sel) ? '<br><b style="color:#2E6B2A">「' + esc(ui.sel) + '」を選択中' + (member(ui.sel).role ? '（' + esc(member(ui.sel).role) + '）' : '') + ' → 入れたい組を押してください</b>' : ui.selA && areaOf(ui.selA) ? '<br><b style="color:#2E6B2A">罠場「' + esc(areaOf(ui.selA).name) + '」を選択中 → 入れたい組を押してください</b>' : ui.selT ? '<br><b style="color:#2E6B2A">「' + esc(ui.selT) + '」を選択中 → 入れたい組を押してください</b>' : '') + (A.done ? '<br><b>この日は決定済みです。動かすと変更できます。</b>' : '') + '</p>';
+  const placed = new Set(), las = liveAreas(), selA = ui.selA && areaOf(ui.selA) ? ui.selA : '', selT = ui.selT || '', any = !!(ui.sel || selA || selT);
+  const chipA = (a) => '<button class="chip ar' + (selA === a.id ? ' on' : '') + '" data-a="apick" data-v="' + a.id + '">' + esc(a.name) + '</button>';
+  const chipT = (n) => '<button class="chip tk' + (selT === n ? ' on' : '') + '" data-a="tpick" data-v="' + esc(n) + '">' + esc(n) + '</button>';
+  const lbl = (t) => '<b style="font-size:12px;color:#666">' + t + '</b>';
+  let L = '';
   A.groups.forEach((g, i) => {
     const ms = g.members.map(member).filter((m) => m && j[m.name]); ms.forEach((m) => placed.add(m.name));
-    const noReg = ms.length && !ms.some((m) => m.attrs.reg);
-    h += '<div class="grp" data-a="drop" data-g="' + g.id + '"><div class="row" style="justify-content:space-between"><input class="inp" style="flex:1;height:36px;font-weight:700;font-size:15px;border-color:#BBB" maxlength="12" data-c="gname" data-g="' + g.id + '" value="' + esc(g.name || (i + 1) + '組') + '" aria-label="組の名前（書き換えられます）"><button class="x" data-a="delgrp" data-g="' + g.id + '" aria-label="この組を消す">×</button></div>' + carRow(g, ms) + '<div class="row wrap" style="gap:4px">' + liveAreas().map((a) => '<button class="chip a' + (g.areas.includes(a.id) ? ' on' : '') + '" data-a="garea" data-g="' + g.id + '" data-v="' + a.id + '">' + esc(a.name) + '</button>').join('') + '</div><div class="row wrap" style="gap:4px">' + taskNames(A).map((n) => '<button class="chip a' + (gTasks(g).includes(n) ? ' on' : '') + '" data-a="gtask" data-g="' + g.id + '" data-v="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div><div class="row" style="gap:6px"><input class="inp" style="flex:1;height:36px;font-size:14px" maxlength="20" id="gt-' + g.id + '" placeholder="罠場以外のやることを書く（例：買い物）" aria-label="罠場以外のやることを足す"><button class="btn s" data-a="gtaskadd" data-g="' + g.id + '">追加</button></div><div class="row wrap" style="gap:6px">' + ms.map(chip).join('') + '</div>' + (noReg ? '<div class="warn">狩猟者登録者がいません</div>' : '') + '</div>';
+    const noReg = ms.length && !ms.some((m) => m.attrs.reg), as = g.areas.map(areaOf).filter((a) => a && !a.gone), ts = gTasks(g);
+    L += '<div class="grp' + (any ? ' can' : '') + '" data-a="drop" data-g="' + g.id + '"><div class="row" style="justify-content:space-between;gap:4px"><input class="inp" style="flex:1;min-width:0;height:36px;font-weight:700;font-size:15px;border-color:#BBB" maxlength="12" data-c="gname" data-g="' + g.id + '" value="' + esc(g.name || (i + 1) + '組') + '" aria-label="組の名前（書き換えられます）"><button class="x" data-a="delgrp" data-g="' + g.id + '" aria-label="この組を消す">×</button></div>' + carRow(g, ms) +
+      (ms.length ? '<div class="row wrap" style="gap:6px">' + ms.map(chip).join('') + '</div>' : '') + (as.length || ts.length ? '<div class="row wrap" style="gap:4px">' + as.map(chipA).join('') + ts.map(chipT).join('') + '</div>' : '') +
+      (!ms.length && !as.length && !ts.length ? '<span class="note">' + (any ? 'ここを押すと入ります' : 'まだ空です') + '</span>' : '') + (noReg ? '<div class="warn">狩猟者登録者がいません</div>' : '') + '</div>';
   });
-  h += '<button class="btn s" data-a="addgrp" style="margin-bottom:10px">＋ 組を増やす</button><div class="grp un" data-a="drop" data-g=""><b>まだ組に入っていない人</b><div class="row wrap" style="gap:6px">' + (part.filter((m) => !placed.has(m.name)).map(chip).join('') || '<span class="note">全員入りました</span>') + '</div></div>' +
-    '<button class="btn p w" data-a="decide">' + (A.done ? '変更を決定する' : '決定する') + '</button></div>';
+  L += '<button class="btn s" data-a="addgrp" style="width:100%">＋ 組を増やす</button>';
+  const usedA = new Set([].concat(...A.groups.map((g) => g.areas))), usedT = new Set([].concat(...A.groups.map(gTasks)));
+  const freeM = part.filter((m) => !placed.has(m.name)), freeA = las.filter((a) => !usedA.has(a.id)), freeT = taskNames(A).filter((n) => !usedT.has(n));
+  const R = '<div class="grp un asR' + (any ? ' can' : '') + '" data-a="drop" data-g="">' + lbl('まだ組に入っていない人') + '<div class="row wrap" style="gap:6px">' + (freeM.map(chip).join('') || '<span class="note">全員入りました</span>') + '</div>' +
+    lbl('まだ組に入っていない罠場') + '<div class="row wrap" style="gap:4px">' + (freeA.map(chipA).join('') || '<span class="note">' + (las.length ? '全部入りました' : '罠場がありません') + '</span>') + '</div>' +
+    lbl('罠場以外のやること') + (freeT.length ? '<div class="row wrap" style="gap:4px">' + freeT.map(chipT).join('') + '</div>' : '') + '<div class="row" style="gap:4px"><input class="inp" style="flex:1;min-width:0;height:36px;font-size:13px;padding:0 8px" maxlength="20" id="newtask" placeholder="例：買い物" aria-label="罠場以外のやることを足す"><button class="btn s" style="flex:none;padding:0 10px" data-a="taskadd">追加</button></div></div>';
+  h += '<div class="as2"><div class="asL">' + L + '</div>' + R + '</div><button class="btn p w" style="margin-top:12px" data-a="decide">' + (A.done ? '変更を決定する' : '決定する') + '</button></div>';
   return h;
 }
 // 設定は、内容ごとにまとめて表示する。見出しを押すと、その中身が開く
@@ -1087,6 +1098,9 @@ const NAV_IC = {
 };
 // ---------- 操作 ----------
 const val = (id) => { const e = document.getElementById(id); return e ? e.value.trim() : ''; };
+// 振り分け：罠場と「やること」も、人と同じように組へ入れる・外す（1つの組にだけ入る）
+function moveArea(id, gid) { const A = getAssign(ui.adate); A.groups.forEach((g) => { g.areas = g.areas.filter((x) => x !== id); }); const g = A.groups.find((x) => x.id === gid); if (g) g.areas.push(id); ui.selA = null; }
+function moveTask(n, gid) { const A = getAssign(ui.adate); A.groups.forEach((g) => { g.tasks = gTasks(g).filter((x) => x !== n); delete g.dest; }); const g = A.groups.find((x) => x.id === gid); if (g) g.tasks.push(n); A.tasks = [...new Set((A.tasks || []).concat([n]))]; ui.selT = null; }
 function moveMember(name, gid) {
   const A = getAssign(ui.adate);
   A.groups.forEach((g) => { g.members = g.members.filter((n) => n !== name); });
@@ -1388,9 +1402,12 @@ const act = {
   delattr1(el) { ui.attrDel = el.dataset.v; ui.keep = true; }, delattr0() { ui.attrDel = null; ui.keep = true; },
   delattr(el) { const a = S.attrDefs.find((x) => x.id === el.dataset.v); S.attrDefs = S.attrDefs.filter((x) => x !== a); ui.attrDel = null; log('項目「' + a.label + '」を消した'); },
   addattr() { const n = val('newattr'); if (!n) return fail('項目の名前を入れてください'); S.attrDefs.push({ id: uid(), label: n, mark: n.slice(0, 1), color: ui.newcol || '' }); ui.newcol = ''; log('人の情報の項目「' + n + '」を追加'); },
-  adate(el) { ui.adate = el.dataset.v; ui.sel = null; },
-  pick(el) { ui.sel = ui.sel === el.dataset.n ? null : el.dataset.n; },
-  drop(el) { if (ui.sel) { moveMember(ui.sel, el.dataset.g); getAssign(ui.adate); } },
+  adate(el) { ui.adate = el.dataset.v; ui.sel = ui.selA = ui.selT = null; },
+  pick(el) { ui.sel = ui.sel === el.dataset.n ? null : el.dataset.n; ui.selA = ui.selT = null; },
+  apick(el) { ui.selA = ui.selA === el.dataset.v ? null : el.dataset.v; ui.sel = ui.selT = null; },
+  tpick(el) { ui.selT = ui.selT === el.dataset.v ? null : el.dataset.v; ui.sel = ui.selA = null; },
+  drop(el) { if (ui.sel) { moveMember(ui.sel, el.dataset.g); getAssign(ui.adate); } else if (ui.selA) moveArea(ui.selA, el.dataset.g); else if (ui.selT) moveTask(ui.selT, el.dataset.g); },
+  taskadd() { const A = getAssign(ui.adate), n = val('newtask'); if (!n) return fail('足したい内容を書いてください（例：買い物）'); A.tasks = [...new Set((A.tasks || []).concat([n]))]; ui.selT = n; ui.sel = ui.selA = null; toast('「' + n + '」を足しました。入れたい組を押してください'); },
   toassign(el) { ui.adate = el.dataset.v; ui.tab = 'assign'; ui.sel = null; },
   gtask(el) { const A = getAssign(ui.adate), g = A.groups.find((x) => x.id === el.dataset.g), n = el.dataset.v; g.tasks = gTasks(g); delete g.dest; const i = g.tasks.indexOf(n); if (i < 0) g.tasks.push(n); else { g.tasks.splice(i, 1); if (!A.groups.some((x) => gTasks(x).includes(n))) A.tasks = (A.tasks || []).filter((x) => x !== n); } },
   gtaskadd(el) { const A = getAssign(ui.adate), g = A.groups.find((x) => x.id === el.dataset.g), n = val('gt-' + g.id); if (!n) return fail('足したい内容を書いてください（例：買い物）'); g.tasks = gTasks(g); delete g.dest; if (!g.tasks.includes(n)) g.tasks.push(n); A.tasks = [...new Set((A.tasks || []).concat([n]))]; const i = document.getElementById('gt-' + g.id); if (i) i.value = ''; },
@@ -1643,7 +1660,7 @@ document.addEventListener('contextmenu', (e) => { if (e.target.closest('.cell'))
 // パソコンではドラッグでも振り分けられる
 // 振り分け：名前の札を指でつかんで、組の枠まで動かす
 let DG = null;
-document.addEventListener('pointerdown', (e) => { const c = e.target.closest('[data-a="pick"]'); if (!c || ui.tab !== 'assign') return; DG = { n: c.dataset.n, el: c, x: e.clientX, y: e.clientY, id: e.pointerId, on: false }; });
+document.addEventListener('pointerdown', (e) => { const c = e.target.closest('[data-a="pick"],[data-a="apick"],[data-a="tpick"]'); if (!c || ui.tab !== 'assign') return; DG = { n: c.dataset.n, kind: c.dataset.a, v: c.dataset.v, el: c, x: e.clientX, y: e.clientY, id: e.pointerId, on: false }; });
 document.addEventListener('pointermove', (e) => {
   if (!DG || e.pointerId !== DG.id) return;
   if (!DG.on) { if (Math.hypot(e.clientX - DG.x, e.clientY - DG.y) < 6) return; DG.on = true; const g = DG.el.cloneNode(true); g.className = 'chip on dragghost'; document.body.appendChild(g); DG.ghost = g; DG.el.style.opacity = '.3'; }
@@ -1654,7 +1671,7 @@ document.addEventListener('pointermove', (e) => {
 const dgEnd = (e) => {
   if (!DG || e.pointerId !== DG.id) return; const d = DG; DG = null; if (!d.on) return;
   d.ghost.remove(); const t = e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY) : null, z = t && t.closest('[data-a="drop"]');
-  ui.noclick = Date.now(); ui.sel = null; if (z) { moveMember(d.n, z.dataset.g); save(); } render();
+  ui.noclick = Date.now(); ui.sel = ui.selA = ui.selT = null; if (z) { if (d.kind === 'apick') moveArea(d.v, z.dataset.g); else if (d.kind === 'tpick') moveTask(d.v, z.dataset.g); else moveMember(d.n, z.dataset.g); save(); } render();
 };
 document.addEventListener('pointerup', dgEnd); document.addEventListener('pointercancel', dgEnd);
 document.addEventListener('click', (e) => { if (ui.noclick && Date.now() - ui.noclick < 80) { e.stopPropagation(); e.preventDefault(); } }, true);
